@@ -113,12 +113,17 @@ def init_db():
     conn = sqlite3.connect('games.db')
     cursor = conn.cursor()
     cursor.execute('''CREATE TABLE IF NOT EXISTS tracked_games
-                      (user_id INTEGER, game_id TEXT, game_name TEXT, target_price REAL, current_price REAL)''')
+                      (user_id INTEGER, game_id TEXT, game_name TEXT, target_price REAL, current_price REAL, steam_app_id TEXT)''')
     cursor.execute('''CREATE TABLE IF NOT EXISTS users
                       (user_id INTEGER PRIMARY KEY, is_premium INTEGER DEFAULT 0, total_added INTEGER DEFAULT 0, only_steam INTEGER DEFAULT 0)''')
 
     try:
         cursor.execute("ALTER TABLE users ADD COLUMN only_steam INTEGER DEFAULT 0")
+    except sqlite3.OperationalError:
+        pass
+
+    try:
+        cursor.execute("ALTER TABLE tracked_games ADD COLUMN steam_app_id TEXT")
     except sqlite3.OperationalError:
         pass
 
@@ -132,6 +137,29 @@ def normalize_game_title(raw_title: str) -> str:
     return ALIASES.get(lower_key, cleaned)
 
 
+# Получаем точную региональную цену Steam (СНГ / Беларусь, в долларах USD)
+async def get_steam_cis_price(session: aiohttp.ClientSession, steam_app_id: str):
+    if not steam_app_id:
+        return None
+    url = "https://store.steampowered.com/api/appdetails"
+    params = {"appids": str(steam_app_id), "cc": "by", "l": "russian"}
+    try:
+        async with session.get(url, params=params, timeout=6) as resp:
+            if resp.status == 200:
+                data = await resp.json()
+                app_data = data.get(str(steam_app_id), {})
+                if app_data.get("success"):
+                    game_info = app_data.get("data", {})
+                    if game_info.get("is_free"):
+                        return 0.0
+                    price_overview = game_info.get("price_overview")
+                    if price_overview and "final" in price_overview:
+                        return round(price_overview["final"] / 100.0, 2)
+    except Exception as e:
+        print(f"Ошибка Steam API для {steam_app_id}: {e}")
+    return None
+
+
 async def search_game(title: str, only_steam: bool = False):
     search_title = normalize_game_title(title)
     url = "https://www.cheapshark.com/api/1.0/games"
@@ -141,11 +169,11 @@ async def search_game(title: str, only_steam: bool = False):
         try:
             async with session.get(url, params=params) as response:
                 if response.status != 200:
-                    return None, None, None, None
+                    return None, None, None, None, None
 
                 data = await response.json()
                 if not data:
-                    return None, None, None, None
+                    return None, None, None, None, None
 
                 best_matches = []
                 search_words = set(re.findall(r'\w+', search_title.lower()))
@@ -161,12 +189,16 @@ async def search_game(title: str, only_steam: bool = False):
                         best_matches.append(game)
 
                 if not best_matches:
-                    return None, None, None, None
+                    return None, None, None, None, None
 
                 best_matches.sort(key=lambda x: -difflib.SequenceMatcher(None, search_title.lower(), x.get('external', '').lower()).ratio())
                 target = best_matches[0]
                 game_id = target.get('gameID')
                 clean_title = target.get('external', search_title)
+                steam_app_id = target.get('steamAppID')
+
+                # Запрашиваем региональную цену Steam (СНГ в USD)
+                steam_cis_price = await get_steam_cis_price(session, steam_app_id)
 
                 details_url = "https://www.cheapshark.com/api/1.0/games"
                 async with session.get(details_url, params={"id": game_id}) as det_resp:
@@ -174,20 +206,36 @@ async def search_game(title: str, only_steam: bool = False):
                         det_data = await det_resp.json()
                         deals = det_data.get("deals", [])
 
-                        if only_steam:
-                            deals = [d for d in deals if str(d.get("storeID")) == "1"]
+                        candidates = []
 
-                        if deals:
-                            best_deal = min(deals, key=lambda x: float(x.get("price", 999)))
-                            current_price = float(best_deal["price"])
-                            store_id = str(best_deal.get("storeID", ""))
-                            store_name = STORES.get(store_id, f"Магазин #{store_id}")
-                            return game_id, current_price, clean_title, store_name
+                        # Добавляем актуальную региональную цену Steam, если она есть
+                        if steam_cis_price is not None:
+                            candidates.append((steam_cis_price, "Steam"))
 
-                return None, None, None, None
+                        # Если не включен режим "Только Steam", добавляем остальные магазины
+                        if not only_steam:
+                            for d in deals:
+                                st_id = str(d.get("storeID", ""))
+                                if st_id == "1":
+                                    if steam_cis_price is None:
+                                        candidates.append((float(d.get("price", 999)), "Steam"))
+                                else:
+                                    st_name = STORES.get(st_id, f"Магазин #{st_id}")
+                                    candidates.append((float(d.get("price", 999)), st_name))
+                        elif steam_cis_price is None:
+                            for d in deals:
+                                if str(d.get("storeID", "")) == "1":
+                                    candidates.append((float(d.get("price", 999)), "Steam"))
+
+                        if candidates:
+                            candidates.sort(key=lambda x: x[0])
+                            best_price, best_store = candidates[0]
+                            return game_id, best_price, clean_title, best_store, steam_app_id
+
+                return None, None, None, None, None
         except Exception as e:
             print(f"Ошибка запроса к API: {e}")
-            return None, None, None, None
+            return None, None, None, None, None
 
 
 def get_store_keyboard(only_steam: int) -> InlineKeyboardMarkup:
@@ -211,7 +259,7 @@ async def start_cmd(message: Message):
     text = (
         "Привет! Я — <b>Лови Скидку</b> 🎮\n\n"
         "Я помогаю не переплачивать за игры. Вот что я умею:\n"
-        "🔎 Добавлять игры в отслеживание.\n"
+        "🔎 Добавлять игры в отслеживание (с учётом региональных цен Steam СНГ).\n"
         "🔔 Присылать уведомление, когда цена падает до нужной.\n\n"
         "<b>Как пользоваться:</b>\n"
         "Отправь команду: <code>/add Название_игры Твоя_цена</code>\n"
@@ -287,7 +335,7 @@ async def add_game(message: Message):
         game_title = " ".join(parts[1:-1])
 
         await message.answer(f"🔎 Ищу игру '<b>{game_title}</b>'...", parse_mode="HTML")
-        game_id, current_price, clean_title, store_name = await search_game(game_title, only_steam=only_steam)
+        game_id, current_price, clean_title, store_name, steam_app_id = await search_game(game_title, only_steam=only_steam)
 
         if not game_id or current_price is None:
             hint = " (включен фильтр <b>Только Steam</b>, попробуй переключить через /store)" if only_steam else ""
@@ -299,8 +347,8 @@ async def add_game(message: Message):
 
         if existing:
             cursor.execute(
-                "UPDATE tracked_games SET target_price = ?, current_price = ? WHERE rowid = ?",
-                (target_price, current_price, existing[0])
+                "UPDATE tracked_games SET target_price = ?, current_price = ?, steam_app_id = ? WHERE rowid = ?",
+                (target_price, current_price, str(steam_app_id or ""), existing[0])
             )
             conn.commit()
             await message.answer(
@@ -345,8 +393,8 @@ async def add_game(message: Message):
             )
 
         cursor.execute(
-            "INSERT INTO tracked_games VALUES (?, ?, ?, ?, ?)",
-            (user_id, str(game_id), clean_title, target_price, current_price)
+            "INSERT INTO tracked_games (user_id, game_id, game_name, target_price, current_price, steam_app_id) VALUES (?, ?, ?, ?, ?, ?)",
+            (user_id, str(game_id), clean_title, target_price, current_price, str(steam_app_id or ""))
         )
 
         if not is_premium:
@@ -425,30 +473,48 @@ async def check_prices():
     print("Проверяю цены...")
     conn = sqlite3.connect('games.db')
     cursor = conn.cursor()
-    cursor.execute('''SELECT t.user_id, t.game_id, t.game_name, t.target_price, t.current_price, COALESCE(u.only_steam, 0)
+    cursor.execute('''SELECT t.user_id, t.game_id, t.game_name, t.target_price, t.current_price, COALESCE(u.only_steam, 0), t.steam_app_id
                       FROM tracked_games t
                       LEFT JOIN users u ON t.user_id = u.user_id''')
     games = cursor.fetchall()
 
     async with aiohttp.ClientSession(headers=HEADERS) as session:
-        for user_id, game_id, game_name, target_price, last_price, only_steam in games:
+        for user_id, game_id, game_name, target_price, last_price, only_steam, steam_app_id in games:
             try:
+                steam_cis_price = await get_steam_cis_price(session, steam_app_id)
                 url = "https://www.cheapshark.com/api/1.0/games"
                 params = {"id": game_id}
+
                 async with session.get(url, params=params) as response:
                     if response.status == 200:
                         data = await response.json()
                         deals = data.get("deals", [])
+                        candidates = []
 
-                        if only_steam:
-                            deals = [d for d in deals if str(d.get("storeID")) == "1"]
+                        if steam_cis_price is not None:
+                            steam_link = f"https://store.steampowered.com/app/{steam_app_id}"
+                            candidates.append((steam_cis_price, "Steam", steam_link))
 
-                        if deals:
-                            best_deal = min(deals, key=lambda x: float(x.get("price", 999)))
-                            new_price = float(best_deal["price"])
-                            deal_id = best_deal["dealID"]
-                            store_id = str(best_deal.get("storeID", ""))
-                            store_name = STORES.get(store_id, "онлайн-магазине")
+                        if not only_steam:
+                            for d in deals:
+                                st_id = str(d.get("storeID", ""))
+                                if st_id == "1":
+                                    if steam_cis_price is None:
+                                        link = f"https://www.cheapshark.com/redirect?dealID={d['dealID']}"
+                                        candidates.append((float(d.get("price", 999)), "Steam", link))
+                                else:
+                                    st_name = STORES.get(st_id, "онлайн-магазине")
+                                    link = f"https://www.cheapshark.com/redirect?dealID={d['dealID']}"
+                                    candidates.append((float(d.get("price", 999)), st_name, link))
+                        elif steam_cis_price is None:
+                            for d in deals:
+                                if str(d.get("storeID", "")) == "1":
+                                    link = f"https://www.cheapshark.com/redirect?dealID={d['dealID']}"
+                                    candidates.append((float(d.get("price", 999)), "Steam", link))
+
+                        if candidates:
+                            candidates.sort(key=lambda x: x[0])
+                            new_price, store_name, buy_link = candidates[0]
 
                             cursor.execute(
                                 "UPDATE tracked_games SET current_price = ? WHERE user_id = ? AND game_id = ?",
@@ -462,7 +528,7 @@ async def check_prices():
                                     f"Игра: <b>{game_name}</b>\n"
                                     f"Магазин: <b>{store_name}</b>\n"
                                     f"Цена упала до: <b>{new_price}$</b> (твоя цель: {target_price}$)\n"
-                                    f"👉 <a href='https://www.cheapshark.com/redirect?dealID={deal_id}'>Забрать по скидке</a>",
+                                    f"👉 <a href='{buy_link}'>Забрать по скидке</a>",
                                     parse_mode="HTML"
                                 )
             except Exception as e:
