@@ -134,47 +134,55 @@ def normalize_game_title(raw_title: str) -> str:
 
 async def search_game(title: str, only_steam: bool = False):
     search_title = normalize_game_title(title)
-    url = "https://www.cheapshark.com/api/1.0/deals"
-    params = {"title": search_title, "pageSize": 25}
-
-    if only_steam:
-        params["storeID"] = "1"
+    url = "https://www.cheapshark.com/api/1.0/games"
+    params = {"title": search_title, "limit": 25}
 
     async with aiohttp.ClientSession(headers=HEADERS) as session:
         try:
             async with session.get(url, params=params) as response:
-                if response.status == 200:
-                    data = await response.json()
-                    if not data:
-                        return None, None, None, None
+                if response.status != 200:
+                    return None, None, None, None
 
-                    best_matches = []
-                    search_words = set(re.findall(r'\w+', search_title.lower()))
+                data = await response.json()
+                if not data:
+                    return None, None, None, None
 
-                    for deal in data:
-                        deal_title = deal.get('title', '')
-                        deal_words = set(re.findall(r'\w+', deal_title.lower()))
+                best_matches = []
+                search_words = set(re.findall(r'\w+', search_title.lower()))
 
-                        ratio = difflib.SequenceMatcher(None, search_title.lower(), deal_title.lower()).ratio()
-                        words_match = search_words.issubset(deal_words) and len(search_words) > 0
+                for game in data:
+                    external_title = game.get('external', '')
+                    game_words = set(re.findall(r'\w+', external_title.lower()))
 
-                        if ratio > 0.85 or words_match:
-                            best_matches.append(deal)
+                    ratio = difflib.SequenceMatcher(None, search_title.lower(), external_title.lower()).ratio()
+                    words_match = search_words.issubset(game_words) and len(search_words) > 0
 
-                    if best_matches:
-                        best_matches.sort(key=lambda x: (
-                            -difflib.SequenceMatcher(None, search_title.lower(), x.get('title', '').lower()).ratio(),
-                            float(x.get('salePrice', 999))
-                        ))
-                        target = best_matches[0]
+                    if ratio > 0.85 or words_match:
+                        best_matches.append(game)
 
-                        game_id = target.get('gameID')
-                        current_price = float(target.get('salePrice', 0))
-                        clean_title = target.get('title', search_title)
-                        store_id = str(target.get('storeID', ''))
-                        store_name = STORES.get(store_id, f"Магазин #{store_id}")
+                if not best_matches:
+                    return None, None, None, None
 
-                        return game_id, current_price, clean_title, store_name
+                best_matches.sort(key=lambda x: -difflib.SequenceMatcher(None, search_title.lower(), x.get('external', '').lower()).ratio())
+                target = best_matches[0]
+                game_id = target.get('gameID')
+                clean_title = target.get('external', search_title)
+
+                details_url = "https://www.cheapshark.com/api/1.0/games"
+                async with session.get(details_url, params={"id": game_id}) as det_resp:
+                    if det_resp.status == 200:
+                        det_data = await det_resp.json()
+                        deals = det_data.get("deals", [])
+
+                        if only_steam:
+                            deals = [d for d in deals if str(d.get("storeID")) == "1"]
+
+                        if deals:
+                            best_deal = min(deals, key=lambda x: float(x.get("price", 999)))
+                            current_price = float(best_deal["price"])
+                            store_id = str(best_deal.get("storeID", ""))
+                            store_name = STORES.get(store_id, f"Магазин #{store_id}")
+                            return game_id, current_price, clean_title, store_name
 
                 return None, None, None, None
         except Exception as e:
@@ -269,27 +277,6 @@ async def add_game(message: Message):
     total_added = user[1]
     only_steam = bool(user[2])
 
-    if not is_premium:
-        cursor.execute("SELECT COUNT(*) FROM tracked_games WHERE user_id = ?", (user_id,))
-        count = cursor.fetchone()[0]
-        if count >= 3:
-            conn.close()
-            await message.answer(
-                "🚫 <b>У тебя уже 3 активные игры (максимум для бесплатной версии).</b>\n\n"
-                "Удали старую игру через /list и /remove, чтобы добавить новую, либо купи Премиум за 100 Stars: /buy",
-                parse_mode="HTML"
-            )
-            return
-
-        if total_added >= 10:
-            conn.close()
-            await message.answer(
-                "🚫 <b>Ты исчерпал лимит бесплатных добавлений (10 игр).</b>\n\n"
-                "Чтобы добавлять игры без ограничений, купи Премиум за 100 Stars: /buy",
-                parse_mode="HTML"
-            )
-            return
-
     try:
         parts = message.text.split()
         if len(parts) < 3:
@@ -306,6 +293,41 @@ async def add_game(message: Message):
             hint = " (включен фильтр <b>Только Steam</b>, попробуй переключить через /store)" if only_steam else ""
             await message.answer(f"Игра не найдена{hint}. Попробуй написать название на английском.", parse_mode="HTML")
             return
+
+        cursor.execute("SELECT rowid FROM tracked_games WHERE user_id = ? AND game_id = ?", (user_id, str(game_id)))
+        existing = cursor.fetchone()
+
+        if existing:
+            cursor.execute(
+                "UPDATE tracked_games SET target_price = ?, current_price = ? WHERE rowid = ?",
+                (target_price, current_price, existing[0])
+            )
+            conn.commit()
+            await message.answer(
+                f"🔄 Игра <b>{clean_title}</b> уже была в твоём списке!\n"
+                f"Обновил целевую цену на <b>{target_price}$</b> (сейчас: {current_price}$ в {store_name}).",
+                parse_mode="HTML"
+            )
+            return
+
+        if not is_premium:
+            cursor.execute("SELECT COUNT(*) FROM tracked_games WHERE user_id = ?", (user_id,))
+            count = cursor.fetchone()[0]
+            if count >= 3:
+                await message.answer(
+                    "🚫 <b>У тебя уже 3 активные игры (максимум для бесплатной версии).</b>\n\n"
+                    "Удали старую игру через /list и /remove, чтобы добавить новую, либо купи Премиум за 100 Stars: /buy",
+                    parse_mode="HTML"
+                )
+                return
+
+            if total_added >= 10:
+                await message.answer(
+                    "🚫 <b>Ты исчерпал лимит бесплатных добавлений (10 игр).</b>\n\n"
+                    "Чтобы добавлять игры без ограничений, купи Премиум за 100 Stars: /buy",
+                    parse_mode="HTML"
+                )
+                return
 
         if current_price <= target_price:
             await message.answer(
