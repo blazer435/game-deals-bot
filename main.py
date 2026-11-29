@@ -27,6 +27,12 @@ HEADERS = {
     "Accept-Language": "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7"
 }
 
+REGIONS = {
+    "by": {"name": "🇧🇾 СНГ ($)", "symbol": "$", "step": 1.0},
+    "ru": {"name": "🇷🇺 Россия (₽)", "symbol": "₽", "step": 100.0},
+    "kz": {"name": "🇰🇿 Казахстан (₸)", "symbol": "₸", "step": 500.0}
+}
+
 STORES = {
     "1": "Steam", "2": "GamersGate", "3": "GreenManGaming", "7": "GOG",
     "8": "Origin / EA App", "11": "Humble Store", "13": "Ubisoft Store",
@@ -145,7 +151,7 @@ async def get_steam_region_price(session: aiohttp.ClientSession, steam_app_id: s
 
 async def search_steam_fallback(session: aiohttp.ClientSession, search_title: str, region: str = "by"):
     url = "https://store.steampowered.com/api/storesearch"
-    params = {"term": search_title, "l": "russian", "cc": region}
+    params = {"term": search_title, "l": "russian", "cc": region if region in ("ru", "kz") else "us"}
     try:
         async with session.get(url, params=params, timeout=6) as resp:
             if resp.status == 200:
@@ -225,6 +231,9 @@ async def search_game(title: str, only_steam: bool = False, region: str = "by"):
                             steam_price, _ = await get_steam_region_price(session, steam_app_id, region)
                             steam_link = f"https://store.steampowered.com/app/{steam_app_id}/" if steam_app_id else ""
                             
+                            cheapest_ever_raw = det_data.get("cheapestPriceEver", {}).get("price")
+                            cheapest_ever = float(cheapest_ever_raw) if (cheapest_ever_raw and region == "by") else None
+                            
                             candidates = []
                             if steam_price is not None:
                                 candidates.append((steam_price, "Steam", steam_link))
@@ -235,19 +244,19 @@ async def search_game(title: str, only_steam: bool = False, region: str = "by"):
                                     if store_id == "1" and steam_price is not None:
                                         continue
                                     candidates.append((float(d.get("price", 999)), STORES.get(store_id, "Магазин"), f"https://www.cheapshark.com/redirect?dealID={d.get('dealID')}"))
+                            elif steam_price is None:
+                                for d in deals:
+                                    if str(d.get("storeID")) == "1":
+                                        candidates.append((float(d.get("price", 999)), "Steam", f"https://www.cheapshark.com/redirect?dealID={d.get('dealID')}"))
 
                             if candidates:
                                 best_price, best_store, best_link = min(candidates, key=lambda x: x[0])
-                                return game_id, best_price, clean_title, best_store, steam_app_id, None, best_link
+                                return game_id, best_price, clean_title, best_store, steam_app_id, cheapest_ever, best_link
 
         except Exception as e:
             print(f"Ошибка запроса к CheapShark: {e}")
             
         return None, None, None, None, None, None, None
-        
-        except Exception as e:
-            print(f"Ошибка запроса к API: {e}")
-            return await search_steam_fallback(session, search_title, region)
 
 async def parse_steam_wishlist(profile_url: str, region: str = "by"):
     cleaned = profile_url.strip().rstrip("/")
@@ -281,7 +290,6 @@ async def parse_steam_wishlist(profile_url: str, region: str = "by"):
         if not steam_id64:
             return None, "Не удалось определить профиль Steam. Проверь правильность ссылки."
 
-        # Используем новый официальный эндпоинт Steam Web API
         wishlist_url = f"https://api.steampowered.com/IWishlistService/GetWishlist/v1/?steamid={steam_id64}"
         try:
             async with session.get(wishlist_url, timeout=10) as resp:
@@ -298,7 +306,6 @@ async def parse_steam_wishlist(profile_url: str, region: str = "by"):
                     app_id = str(item.get("appid"))
                     priority = int(item.get("priority", idx + 1))
                     
-                    # Получаем актуальное название и цену для каждого AppID
                     game_name, game_price = f"App {app_id}", None
                     try:
                         async with session.get(f"https://store.steampowered.com/api/appdetails?appids={app_id}&cc={region}&l=russian", timeout=5) as g_resp:
