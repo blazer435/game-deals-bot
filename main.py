@@ -41,7 +41,7 @@ def init_db():
 # --- ИСПРАВЛЕННЫЙ ПОИСК ИГРЫ ЧЕРЕЗ /deals ---
 async def search_game(title: str):
     url = "https://www.cheapshark.com/api/1.0/deals"
-    params = {"title": title, "pageSize": 5}
+    params = {"title": title, "pageSize": 5, "sortBy": "Price"}
     
     async with aiohttp.ClientSession(headers=HEADERS) as session:
         try:
@@ -49,13 +49,15 @@ async def search_game(title: str):
                 if response.status == 200:
                     data = await response.json()
                     if data and isinstance(data, list) and len(data) > 0:
-                        # Ищем первое совпадение с названием
                         target = data[0]
                         game_id = target.get('gameID') or target.get('steamAppID') or target.get('title')
                         current_price = float(target.get('salePrice', 0))
                         clean_title = target.get('title', title)
                         return game_id, current_price, clean_title
                 return None, None, None
+        except Exception as e:
+            print(f"Ошибка запроса к API: {e}")
+            return None, None, None
         except Exception as e:
             print(f"Ошибка запроса к API: {e}")
             return None, None, None
@@ -146,7 +148,8 @@ async def check_prices():
     for user_id, game_id, game_name, target_price, last_price in games:
         try:
             url = "https://www.cheapshark.com/api/1.0/deals"
-            params = {"title": game_name, "pageSize": 1}
+            # Добавили сортировку по цене
+            params = {"title": game_name, "pageSize": 1, "sortBy": "Price"}
             async with aiohttp.ClientSession(headers=HEADERS) as session:
                 async with session.get(url, params=params) as response:
                     if response.status == 200:
