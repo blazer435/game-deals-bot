@@ -12,6 +12,11 @@ BOT_TOKEN = os.environ.get("BOT_TOKEN")
 bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher()
 
+# Заголовки для CheapShark (обязательны для стабильной работы)
+HEADERS = {
+    "User-Agent": "LoviSkidkuBot/1.0 (Telegram Bot)"
+}
+
 # --- ВЕБ-СЕРВЕР ДЛЯ RENDER ---
 async def handle(request):
     return web.Response(text="Bot is alive!")
@@ -24,7 +29,6 @@ async def start_web_server():
     port = int(os.environ.get("PORT", 8080))
     site = web.TCPSite(runner, '0.0.0.0', port)
     await site.start()
-# -----------------------------
 
 def init_db():
     conn = sqlite3.connect('games.db')
@@ -34,23 +38,31 @@ def init_db():
     conn.commit()
     conn.close()
 
-# --- ОБНОВЛЕННЫЙ ПОИСК ИГРЫ ---
+# --- ИСПРАВЛЕННЫЙ ПОИСК ИГРЫ ЧЕРЕЗ /deals ---
 async def search_game(title: str):
-    url = "https://www.cheapshark.com/api/1.0/games"
-    params = {"title": title, "limit": 1}
-    async with aiohttp.ClientSession() as session:
-        # Теперь aiohttp сам правильно закодирует пробелы
-        async with session.get(url, params=params) as response:
-            if response.status == 200:
-                data = await response.json()
-                if data:
-                    return data[0]['gameID'], float(data[0]['cheapest'])
-    return None, None
+    url = "https://www.cheapshark.com/api/1.0/deals"
+    params = {"title": title, "pageSize": 5}
+    
+    async with aiohttp.ClientSession(headers=HEADERS) as session:
+        try:
+            async with session.get(url, params=params) as response:
+                if response.status == 200:
+                    data = await response.json()
+                    if data and isinstance(data, list) and len(data) > 0:
+                        # Ищем первое совпадение с названием
+                        target = data[0]
+                        game_id = target.get('gameID') or target.get('steamAppID') or target.get('title')
+                        current_price = float(target.get('salePrice', 0))
+                        clean_title = target.get('title', title)
+                        return game_id, current_price, clean_title
+                return None, None, None
+        except Exception as e:
+            print(f"Ошибка запроса к API: {e}")
+            return None, None, None
 
 # --- КОМАНДЫ БОТА ---
 @dp.message(Command("start"))
 async def start_cmd(message: Message):
-    # Используем HTML-разметку для красоты
     text = (
         "Привет! Я — <b>Лови Скидку</b> 🎮\n\n"
         "Я помогаю не переплачивать за игры. Вот что я умею:\n"
@@ -69,26 +81,27 @@ async def add_game(message: Message):
     try:
         parts = message.text.split()
         if len(parts) < 3:
-            await message.answer("Неверный формат. Пример: <code>/add Witcher 3 5</code>", parse_mode="HTML")
+            await message.answer("Неверный формат. Пример: <code>/add Cyberpunk 2077 15</code>", parse_mode="HTML")
             return
+        
         target_price = float(parts[-1])
         game_title = " ".join(parts[1:-1])
         
         await message.answer(f"🔎 Ищу игру '<b>{game_title}</b>'...", parse_mode="HTML")
-        game_id, current_price = await search_game(game_title)
+        game_id, current_price, clean_title = await search_game(game_title)
         
-        if not game_id:
-            await message.answer("Игра не найдена. Попробуй написать полное официальное название на английском (например, <i>The Witcher 3</i> или <i>Cyberpunk 2077</i>).", parse_mode="HTML")
+        if not game_id or current_price is None:
+            await message.answer("Игра не найдена. Попробуй написать точное название на английском (например, <i>Cyberpunk 2077</i> или <i>The Witcher 3: Wild Hunt</i>).", parse_mode="HTML")
             return
 
         conn = sqlite3.connect('games.db')
         cursor = conn.cursor()
         cursor.execute("INSERT INTO tracked_games VALUES (?, ?, ?, ?, ?)",
-                       (message.from_user.id, game_id, game_title, target_price, current_price))
+                       (message.from_user.id, str(game_id), clean_title, target_price, current_price))
         conn.commit()
         conn.close()
 
-        await message.answer(f"✅ Добавлено!\nИгра: <b>{game_title}</b>\nТекущая цена: <b>{current_price}$</b>\nЯ сообщу, когда цена упадет до {target_price}$", parse_mode="HTML")
+        await message.answer(f"✅ Добавлено!\nИгра: <b>{clean_title}</b>\nТекущая цена: <b>{current_price}$</b>\nЯ сообщу, когда цена упадет до {target_price}$", parse_mode="HTML")
     except ValueError:
         await message.answer("Ошибка в цене. Введи число, например: 15")
 
@@ -132,16 +145,25 @@ async def check_prices():
 
     for user_id, game_id, game_name, target_price, last_price in games:
         try:
-            url = f"https://www.cheapshark.com/api/1.0/games?id={game_id}"
-            async with aiohttp.ClientSession() as session:
-                async with session.get(url) as response:
+            url = "https://www.cheapshark.com/api/1.0/deals"
+            params = {"title": game_name, "pageSize": 1}
+            async with aiohttp.ClientSession(headers=HEADERS) as session:
+                async with session.get(url, params=params) as response:
                     if response.status == 200:
                         data = await response.json()
-                        new_price = float(data['cheapestPrice']['price'])
-                        cursor.execute("UPDATE tracked_games SET current_price = ? WHERE user_id = ? AND game_id = ?", (new_price, user_id, game_id))
-                        
-                        if new_price <= target_price and new_price < last_price:
-                            await bot.send_message(user_id, f"🔥 <b>СКИДКА!</b>\nИгра: {game_name}\nЦена упала до: <b>{new_price}$</b> (твоя цель: {target_price}$)\nСсылка: https://www.cheapshark.com/redirect?dealID={data['deals'][0]['dealID']}", parse_mode="HTML")
+                        if data and isinstance(data, list) and len(data) > 0:
+                            deal = data[0]
+                            new_price = float(deal['salePrice'])
+                            deal_id = deal['dealID']
+                            
+                            cursor.execute("UPDATE tracked_games SET current_price = ? WHERE user_id = ? AND game_id = ?", (new_price, user_id, game_id))
+                            
+                            if new_price <= target_price and new_price < last_price:
+                                await bot.send_message(
+                                    user_id, 
+                                    f"🔥 <b>СКИДКА!</b>\nИгра: {game_name}\nЦена упала до: <b>{new_price}$</b> (твоя цель: {target_price}$)\nСсылка: https://www.cheapshark.com/redirect?dealID={deal_id}", 
+                                    parse_mode="HTML"
+                                )
         except Exception as e:
             print(f"Ошибка при проверке {game_name}: {e}")
 
