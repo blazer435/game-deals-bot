@@ -8,13 +8,11 @@ from aiogram.types import Message
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from aiohttp import web
 
-# Получаем токен из переменных окружения Render
 BOT_TOKEN = os.environ.get("BOT_TOKEN")
-
 bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher()
 
-# --- ВЕБ-СЕРВЕР ДЛЯ RENDER (чтобы бот не выключался) ---
+# --- ВЕБ-СЕРВЕР ДЛЯ RENDER ---
 async def handle(request):
     return web.Response(text="Bot is alive!")
 
@@ -26,9 +24,8 @@ async def start_web_server():
     port = int(os.environ.get("PORT", 8080))
     site = web.TCPSite(runner, '0.0.0.0', port)
     await site.start()
-# -------------------------------------------------------
+# -----------------------------
 
-# --- РАБОТА С БАЗОЙ ДАННЫХ ---
 def init_db():
     conn = sqlite3.connect('games.db')
     cursor = conn.cursor()
@@ -37,10 +34,13 @@ def init_db():
     conn.commit()
     conn.close()
 
+# --- ОБНОВЛЕННЫЙ ПОИСК ИГРЫ ---
 async def search_game(title: str):
-    url = f"https://www.cheapshark.com/api/1.0/games?title={title}&limit=1"
+    url = "https://www.cheapshark.com/api/1.0/games"
+    params = {"title": title, "limit": 1}
     async with aiohttp.ClientSession() as session:
-        async with session.get(url) as response:
+        # Теперь aiohttp сам правильно закодирует пробелы
+        async with session.get(url, params=params) as response:
             if response.status == 200:
                 data = await response.json()
                 if data:
@@ -50,34 +50,35 @@ async def search_game(title: str):
 # --- КОМАНДЫ БОТА ---
 @dp.message(Command("start"))
 async def start_cmd(message: Message):
+    # Используем HTML-разметку для красоты
     text = (
-        "Привет! Я — **Лови Скидку** 🎮\n\n"
+        "Привет! Я — <b>Лови Скидку</b> 🎮\n\n"
         "Я помогаю не переплачивать за игры. Вот что я умею:\n"
         "🔎 Добавлять игры в отслеживание.\n"
         "🔔 Присылать уведомление, когда цена падает до нужной.\n\n"
-        "**Как пользоваться:**\n"
-        "Отправь команду: `/add Название_игры Твоя_цена`\n"
-        "*Пример: `/add Cyberpunk 2077 15`* (я напишу, если цена упадет до 15$)\n\n"
-        "Посмотреть список твоих игр: `/list`\n"
-        "Удалить игру: `/remove ID_игры`"
+        "<b>Как пользоваться:</b>\n"
+        "Отправь команду: <code>/add Название_игры Твоя_цена</code>\n"
+        "<i>Пример: /add Cyberpunk 2077 15</i> (я напишу, если цена упадет до 15$)\n\n"
+        "Посмотреть список твоих игр: <code>/list</code>\n"
+        "Удалить игру: <code>/remove ID_игры</code>"
     )
-    await message.answer(text)
+    await message.answer(text, parse_mode="HTML")
 
 @dp.message(Command("add"))
 async def add_game(message: Message):
     try:
         parts = message.text.split()
         if len(parts) < 3:
-            await message.answer("Неверный формат. Пример: `/add Witcher 3 5`")
+            await message.answer("Неверный формат. Пример: <code>/add Witcher 3 5</code>", parse_mode="HTML")
             return
         target_price = float(parts[-1])
         game_title = " ".join(parts[1:-1])
         
-        await message.answer(f"🔎 Ищу игру '{game_title}'...")
+        await message.answer(f"🔎 Ищу игру '<b>{game_title}</b>'...", parse_mode="HTML")
         game_id, current_price = await search_game(game_title)
         
         if not game_id:
-            await message.answer("Игра не найдена. Попробуй написать название на английском.")
+            await message.answer("Игра не найдена. Попробуй написать полное официальное название на английском (например, <i>The Witcher 3</i> или <i>Cyberpunk 2077</i>).", parse_mode="HTML")
             return
 
         conn = sqlite3.connect('games.db')
@@ -87,7 +88,7 @@ async def add_game(message: Message):
         conn.commit()
         conn.close()
 
-        await message.answer(f"✅ Добавлено!\nИгра: {game_title}\nТекущая цена: {current_price}$\nЯ сообщу, когда цена упадет до {target_price}$")
+        await message.answer(f"✅ Добавлено!\nИгра: <b>{game_title}</b>\nТекущая цена: <b>{current_price}$</b>\nЯ сообщу, когда цена упадет до {target_price}$", parse_mode="HTML")
     except ValueError:
         await message.answer("Ошибка в цене. Введи число, например: 15")
 
@@ -100,13 +101,13 @@ async def list_games(message: Message):
     conn.close()
 
     if not games:
-        await message.answer("У тебя пока нет отслеживаемых игр.")
+        await message.answer("У тебя пока нет отслеживаемых игр. Добавь первую через <code>/add</code>", parse_mode="HTML")
         return
 
-    text = "Твои игры:\n\n"
+    text = "<b>Твои игры:</b>\n\n"
     for game in games:
-        text += f"ID: {game[0]} | {game[1]}\nЦель: {game[2]}$ | Сейчас: {game[3]}$\n\n"
-    await message.answer(text)
+        text += f"ID: <code>{game[0]}</code> | <b>{game[1]}</b>\nЦель: {game[2]}$ | Сейчас: {game[3]}$\n\n"
+    await message.answer(text, parse_mode="HTML")
 
 @dp.message(Command("remove"))
 async def remove_game(message: Message):
@@ -119,9 +120,9 @@ async def remove_game(message: Message):
         conn.close()
         await message.answer("Игра удалена из списка.")
     except (IndexError, ValueError):
-        await message.answer("Ошибка. Используй: `/remove ID_игры` (ID можно посмотреть в /list)")
+        await message.answer("Ошибка. Используй: <code>/remove ID_игры</code>", parse_mode="HTML")
 
-# --- ФОНОВАЯ ПРОВЕРКА ЦЕН ---
+# --- ПРОВЕРКА ЦЕН ---
 async def check_prices():
     print("Проверяю цены...")
     conn = sqlite3.connect('games.db')
@@ -140,23 +141,19 @@ async def check_prices():
                         cursor.execute("UPDATE tracked_games SET current_price = ? WHERE user_id = ? AND game_id = ?", (new_price, user_id, game_id))
                         
                         if new_price <= target_price and new_price < last_price:
-                            await bot.send_message(user_id, f"🔥 **СКИДКА!**\nИгра: {game_name}\nЦена упала до: **{new_price}$** (твоя цель: {target_price}$)\nСсылка: https://www.cheapshark.com/redirect?dealID={data['deals'][0]['dealID']}")
+                            await bot.send_message(user_id, f"🔥 <b>СКИДКА!</b>\nИгра: {game_name}\nЦена упала до: <b>{new_price}$</b> (твоя цель: {target_price}$)\nСсылка: https://www.cheapshark.com/redirect?dealID={data['deals'][0]['dealID']}", parse_mode="HTML")
         except Exception as e:
             print(f"Ошибка при проверке {game_name}: {e}")
 
     conn.commit()
     conn.close()
 
-# --- ЗАПУСК ---
 async def main():
     init_db()
-    # Запускаем веб-сервер для Render
     await start_web_server()
-    
     scheduler = AsyncIOScheduler()
     scheduler.add_job(check_prices, 'interval', seconds=7200) 
     scheduler.start()
-
     print("Бот запущен и работает!")
     await dp.start_polling(bot)
 
