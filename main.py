@@ -244,6 +244,7 @@ async def search_game(title: str, only_steam: bool = False, region: str = "by"):
             print(f"Ошибка запроса к CheapShark: {e}")
             
         return None, None, None, None, None, None, None
+        
         except Exception as e:
             print(f"Ошибка запроса к API: {e}")
             return await search_steam_fallback(session, search_title, region)
