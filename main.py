@@ -45,24 +45,45 @@ def init_db():
 # --- ПОИСК ИГРЫ ---
 async def search_game(title: str):
     url = "https://www.cheapshark.com/api/1.0/deals"
-    params = {"title": title, "pageSize": 5, "sortBy": "Price"}
+    params = {"title": title, "pageSize": 20}
     
     async with aiohttp.ClientSession(headers=HEADERS) as session:
         try:
             async with session.get(url, params=params) as response:
                 if response.status == 200:
                     data = await response.json()
-                    if data and isinstance(data, list) and len(data) > 0:
-                        target = data[0]
+                    if not data:
+                        return None, None, None
+                    
+                    best_matches = []
+                    
+                    for deal in data:
+                        deal_title = deal.get('title', '')
+                        
+                        # 1. Проверяем схожесть через difflib (должно совпадать минимум на 85%)
+                        ratio = difflib.SequenceMatcher(None, title.lower(), deal_title.lower()).ratio()
+                        
+                        # 2. Или проверяем, что все слова из запроса есть в названии игры
+                        words_match = all(word in deal_title.lower() for word in title.lower().split())
+                        
+                        if ratio > 0.85 or words_match:
+                            best_matches.append(deal)
+                    
+                    if best_matches:
+                        # Если нашли точные совпадения, выбираем самое дешевое
+                        best_matches.sort(key=lambda x: float(x.get('salePrice', 999)))
+                        target = best_matches[0]
+                        
                         game_id = target.get('gameID') or target.get('steamAppID') or target.get('title')
                         current_price = float(target.get('salePrice', 0))
                         clean_title = target.get('title', title)
                         return game_id, current_price, clean_title
+                        
                 return None, None, None
         except Exception as e:
             print(f"Ошибка запроса к API: {e}")
             return None, None, None
-
+            
 # --- КОМАНДЫ БОТА ---
 @dp.message(Command("start"))
 async def start_cmd(message: Message):
