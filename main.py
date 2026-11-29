@@ -2,6 +2,7 @@ import asyncio
 import sqlite3
 import os
 import aiohttp
+import difflib
 from aiogram import Bot, Dispatcher, types, F
 from aiogram.filters import Command
 from aiogram.types import Message, LabeledPrice, PreCheckoutQuery
@@ -33,12 +34,11 @@ async def start_web_server():
 def init_db():
     conn = sqlite3.connect('games.db')
     cursor = conn.cursor()
-    # Таблица для игр
     cursor.execute('''CREATE TABLE IF NOT EXISTS tracked_games
                       (user_id INTEGER, game_id TEXT, game_name TEXT, target_price REAL, current_price REAL)''')
-    # Таблица для пользователей (премиум статус)
+    # Обновленная таблица пользователей
     cursor.execute('''CREATE TABLE IF NOT EXISTS users
-                      (user_id INTEGER PRIMARY KEY, is_premium INTEGER DEFAULT 0)''')
+                      (user_id INTEGER PRIMARY KEY, is_premium INTEGER DEFAULT 0, total_added INTEGER DEFAULT 0)''')
     conn.commit()
     conn.close()
 
@@ -85,19 +85,32 @@ async def start_cmd(message: Message):
 async def add_game(message: Message):
     user_id = message.from_user.id
     
-    # Проверяем премиум статус и лимит
     conn = sqlite3.connect('games.db')
     cursor = conn.cursor()
-    cursor.execute("SELECT is_premium FROM users WHERE user_id = ?", (user_id,))
+    
+    # Проверяем, есть ли пользователь в базе. Если нет - создаем.
+    cursor.execute("INSERT OR IGNORE INTO users (user_id) VALUES (?)", (user_id,))
+    
+    # Получаем статус и счетчик добавлений
+    cursor.execute("SELECT is_premium, total_added FROM users WHERE user_id = ?", (user_id,))
     user = cursor.fetchone()
-    is_premium = user[0] if user else 0
+    is_premium = user[0]
+    total_added = user[1]
 
+    # ЛОГИКА ДЛЯ БЕСПЛАТНЫХ ПОЛЬЗОВАТЕЛЕЙ
     if not is_premium:
+        # 1. Проверка на лимит активных игр (не более 3 одновременно)
         cursor.execute("SELECT COUNT(*) FROM tracked_games WHERE user_id = ?", (user_id,))
         count = cursor.fetchone()[0]
         if count >= 3:
             conn.close()
-            await message.answer("🚫 <b>Лимит бесплатной версии — 3 игры.</b>\n\nКупи Премиум за 100 Stars, чтобы добавлять игры без ограничений!\nВведи команду: /buy", parse_mode="HTML")
+            await message.answer("🚫 <b>У тебя уже 3 активные игры (максимум для бесплатной версии).</b>\n\nУдали старую игру через /list и /remove, чтобы добавить новую, либо купи Премиум за 100 Stars: /buy", parse_mode="HTML")
+            return
+
+        # 2. Проверка на пожизненный лимит (всего не более 10 добавлений)
+        if total_added >= 10:
+            conn.close()
+            await message.answer("🚫 <b>Ты исчерпал лимит бесплатных добавлений (10 игр).</b>\n\nЧтобы добавлять игры без ограничений, купи Премиум за 100 Stars: /buy", parse_mode="HTML")
             return
 
     try:
@@ -116,20 +129,26 @@ async def add_game(message: Message):
             await message.answer("Игра не найдена. Попробуй написать точное название на английском.", parse_mode="HTML")
             return
 
-        # Умная логика проверки цены
+        # Умная логика
         if current_price <= target_price:
-            await message.answer(f"🔥 <b>Ого!</b> Игра <b>{clean_title}</b> уже стоит <b>{current_price}$</b>, это дешевле твоей цели ({target_price}$)!\nСоветую брать прямо сейчас! (Я всё равно добавил её в список, вдруг упадет еще ниже).", parse_mode="HTML")
+            await message.answer(f"🔥 <b>Ого!</b> Игра <b>{clean_title}</b> уже стоит <b>{current_price}$</b>, это дешевле твоей цели ({target_price}$)!\nСоветую брать прямо сейчас!", parse_mode="HTML")
         else:
             await message.answer(f"✅ Добавлено!\nИгра: <b>{clean_title}</b>\nТекущая цена: <b>{current_price}$</b>\nЯ сообщу, когда цена упадет до {target_price}$", parse_mode="HTML")
 
+        # Сохраняем игру
         cursor.execute("INSERT INTO tracked_games VALUES (?, ?, ?, ?, ?)",
                        (user_id, str(game_id), clean_title, target_price, current_price))
+        
+        # Увеличиваем счетчик добавлений на 1 (только для бесплатных)
+        if not is_premium:
+            cursor.execute("UPDATE users SET total_added = total_added + 1 WHERE user_id = ?", (user_id,))
+            
         conn.commit()
     except ValueError:
         await message.answer("Ошибка в цене. Введи число, например: 15")
     finally:
         conn.close()
-
+        
 @dp.message(Command("list"))
 async def list_games(message: Message):
     conn = sqlite3.connect('games.db')
@@ -182,10 +201,11 @@ async def process_pre_checkout_query(pre_checkout_query: PreCheckoutQuery):
 async def process_successful_payment(message: Message):
     conn = sqlite3.connect('games.db')
     cursor = conn.cursor()
-    cursor.execute("INSERT OR REPLACE INTO users (user_id, is_premium) VALUES (?, 1)", (message.from_user.id,))
+    # Обновляем статус на премиум
+    cursor.execute("INSERT OR REPLACE INTO users (user_id, is_premium, total_added) VALUES (?, 1, 0)", (message.from_user.id,))
     conn.commit()
     conn.close()
-    await message.answer("🎉 <b>Оплата прошла успешно!</b>\nТеперь у тебя Премиум-доступ. Лимит в 3 игры снят. Добавляй сколько хочешь!", parse_mode="HTML")
+    await message.answer("🎉 <b>Оплата прошла успешно!</b>\nТеперь у тебя Премиум-доступ. Все лимиты сняты. Добавляй сколько хочешь!", parse_mode="HTML")
 
 # --- ФОНОВАЯ ПРОВЕРКА ЦЕН ---
 async def check_prices():
