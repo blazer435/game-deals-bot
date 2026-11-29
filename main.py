@@ -21,12 +21,10 @@ BOT_TOKEN = os.environ.get("BOT_TOKEN")
 bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher(storage=MemoryStorage())
 
-HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) LoviSkidkuBot/2.0"}
-
-REGIONS = {
-    "by": {"name": "🇧🇾 СНГ ($)", "symbol": "$", "step": 1.0},
-    "ru": {"name": "🇷🇺 Россия (₽)", "symbol": "₽", "step": 100.0},
-    "kz": {"name": "🇰🇿 Казахстан (₸)", "symbol": "₸", "step": 500.0}
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+    "Accept": "application/json, text/plain, */*",
+    "Accept-Language": "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7"
 }
 
 STORES = {
@@ -167,16 +165,35 @@ async def search_steam_fallback(session: aiohttp.ClientSession, search_title: st
 
 async def search_game(title: str, only_steam: bool = False, region: str = "by"):
     search_title = normalize_game_title(title)
-    url = "https://www.cheapshark.com/api/1.0/games"
-    params = {"title": search_title, "limit": 25}
-
+    
     async with aiohttp.ClientSession(headers=HEADERS) as session:
+        # 1. Ищем приоритетно в Steam через поиск
+        try:
+            url = "https://store.steampowered.com/api/storesearch"
+            params = {"term": search_title, "l": "russian", "cc": region if region in ("ru", "kz") else "us"}
+            async with session.get(url, params=params, timeout=8) as resp:
+                if resp.status == 200:
+                    data = await resp.json()
+                    items = data.get("items", [])
+                    if items:
+                        app_id = str(items[0].get("id", ""))
+                        clean_title = items[0].get("name", search_title)
+                        steam_price, _ = await get_steam_region_price(session, app_id, region)
+                        
+                        if steam_price is not None:
+                            link = f"https://store.steampowered.com/app/{app_id}/"
+                            return f"steam_{app_id}", steam_price, clean_title, "Steam", app_id, None, link
+        except Exception as e:
+            print(f"Ошибка поиска в Steam: {e}")
+
+        # 2. Если в Steam не нашли, ищем в CheapShark
+        url = "https://www.cheapshark.com/api/1.0/games"
+        params = {"title": search_title, "limit": 25, "exact": 0}
         try:
             async with session.get(url, params=params, timeout=8) as response:
                 data = await response.json() if response.status == 200 else []
-
                 if not data:
-                    return await search_steam_fallback(session, search_title, region)
+                    return None, None, None, None, None, None, None
 
                 best_matches = []
                 search_clean = re.sub(r'[^a-zA-Zа-яА-Я0-9\s]', ' ', search_title.lower())
@@ -190,61 +207,43 @@ async def search_game(title: str, only_steam: bool = False, region: str = "by"):
                     ratio = difflib.SequenceMatcher(None, search_clean.strip(), ext_clean.strip()).ratio()
                     words_match = len(search_words) > 0 and search_words.issubset(game_words)
 
-                    if ratio >= 0.72 or words_match:
+                    if ratio >= 0.65 or words_match:
                         best_matches.append((ratio, len(external_title), game))
 
-                if not best_matches:
-                    return await search_steam_fallback(session, search_title, region)
+                if best_matches:
+                    best_matches.sort(key=lambda item: (-item[0], item[1]))
+                    target = best_matches[0][2]
+                    game_id = target.get('gameID')
+                    clean_title = target.get('external', search_title)
+                    steam_app_id = target.get('steamAppID')
+                    
+                    deals_url = "https://www.cheapshark.com/api/1.0/games"
+                    async with session.get(deals_url, params={"id": game_id}, timeout=8) as det_resp:
+                        if det_resp.status == 200:
+                            det_data = await det_resp.json()
+                            deals = det_data.get("deals", [])
+                            steam_price, _ = await get_steam_region_price(session, steam_app_id, region)
+                            steam_link = f"https://store.steampowered.com/app/{steam_app_id}/" if steam_app_id else ""
+                            
+                            candidates = []
+                            if steam_price is not None:
+                                candidates.append((steam_price, "Steam", steam_link))
+                                
+                            if not only_steam:
+                                for d in deals:
+                                    store_id = str(d.get("storeID", ""))
+                                    if store_id == "1" and steam_price is not None:
+                                        continue
+                                    candidates.append((float(d.get("price", 999)), STORES.get(store_id, "Магазин"), f"https://www.cheapshark.com/redirect?dealID={d.get('dealID')}"))
 
-                best_matches.sort(key=lambda item: (-item[0], item[1]))
-                _, _, target = best_matches[0]
+                            if candidates:
+                                best_price, best_store, best_link = min(candidates, key=lambda x: x[0])
+                                return game_id, best_price, clean_title, best_store, steam_app_id, None, best_link
 
-                game_id = target.get('gameID')
-                clean_title = target.get('external', search_title)
-                steam_app_id = target.get('steamAppID')
-
-                details_url = "https://www.cheapshark.com/api/1.0/games"
-                async with session.get(details_url, params={"id": game_id}, timeout=8) as det_resp:
-                    if det_resp.status == 200:
-                        det_data = await det_resp.json()
-                        deals = det_data.get("deals", [])
-                        
-                        cheapest_ever_raw = det_data.get("cheapestPriceEver", {}).get("price")
-                        cheapest_ever = float(cheapest_ever_raw) if (cheapest_ever_raw and region == "by") else None
-                        
-                        if not steam_app_id:
-                            steam_app_id = det_data.get("info", {}).get("steamAppID")
-                            
-                        steam_price, _ = await get_steam_region_price(session, steam_app_id, region)
-                        steam_link = f"https://store.steampowered.com/app/{steam_app_id}/" if steam_app_id else ""
-                        
-                        if region in ("ru", "kz") and steam_price is not None:
-                            return game_id, steam_price, clean_title, "Steam", steam_app_id, None, steam_link
-                            
-                        candidates = []
-                        if steam_price is not None:
-                            candidates.append((steam_price, "Steam", steam_link))
-                            
-                        if not only_steam:
-                            for d in deals:
-                                store_id = str(d.get("storeID", ""))
-                                if store_id == "1" and steam_price is not None:
-                                    continue
-                                price = float(d.get("price", 999))
-                                store_name = STORES.get(store_id, f"Магазин #{store_id}")
-                                link = f"https://www.cheapshark.com/redirect?dealID={d.get('dealID')}"
-                                candidates.append((price, store_name, link))
-                        elif steam_price is None:
-                            for d in deals:
-                                if str(d.get("storeID")) == "1":
-                                    link = f"https://www.cheapshark.com/redirect?dealID={d.get('dealID')}"
-                                    candidates.append((float(d.get("price", 999)), "Steam", link))
-                                    
-                        if candidates:
-                            best_price, best_store, best_link = min(candidates, key=lambda x: x[0])
-                            return game_id, best_price, clean_title, best_store, steam_app_id, cheapest_ever, best_link
-                            
-                return await search_steam_fallback(session, search_title, region)
+        except Exception as e:
+            print(f"Ошибка запроса к CheapShark: {e}")
+            
+        return None, None, None, None, None, None, None
         except Exception as e:
             print(f"Ошибка запроса к API: {e}")
             return await search_steam_fallback(session, search_title, region)
@@ -281,27 +280,41 @@ async def parse_steam_wishlist(profile_url: str, region: str = "by"):
         if not steam_id64:
             return None, "Не удалось определить профиль Steam. Проверь правильность ссылки."
 
-        wishlist_url = f"https://store.steampowered.com/wishlist/profiles/{steam_id64}/wishlistdata/?p=0&cc={region}"
+        # Используем новый официальный эндпоинт Steam Web API
+        wishlist_url = f"https://api.steampowered.com/IWishlistService/GetWishlist/v1/?steamid={steam_id64}"
         try:
             async with session.get(wishlist_url, timeout=10) as resp:
                 if resp.status != 200:
-                    return None, "Список желаемого скрыт настройками приватности Steam или недоступен."
+                    return None, "Не удалось получить список. Проверь, открыт ли профиль Steam (Настройки приватности -> Детали игры: Открыто)."
+                
                 data = await resp.json()
-                if not isinstance(data, dict) or "success" in data:
-                    return None, "Список желаемого пуст или закрыт настройками приватности."
+                items = data.get("response", {}).get("items", [])
+                if not items:
+                    return None, "Список желаемого пуст или закрыт настройками приватности Steam."
 
                 games = []
-                for app_id, info in data.items():
-                    if not str(app_id).isdigit() or not isinstance(info, dict):
-                        continue
-                    name = info.get("name", f"App {app_id}")
-                    priority = int(info.get("priority", 999))
-                    subs = info.get("subs", [])
-                    first_sub = next(iter(subs), None)
-                    price = None
-                    if first_sub and "price" in first_sub:
-                        price = round(float(first_sub.get("price", 0)) / 100.0, 2)
-                    games.append((priority, str(app_id), name, price))
+                for idx, item in enumerate(items):
+                    app_id = str(item.get("appid"))
+                    priority = int(item.get("priority", idx + 1))
+                    
+                    # Получаем актуальное название и цену для каждого AppID
+                    game_name, game_price = f"App {app_id}", None
+                    try:
+                        async with session.get(f"https://store.steampowered.com/api/appdetails?appids={app_id}&cc={region}&l=russian", timeout=5) as g_resp:
+                            if g_resp.status == 200:
+                                g_data = await g_resp.json()
+                                app_data = g_data.get(app_id, {})
+                                if app_data.get("success"):
+                                    info = app_data.get("data", {})
+                                    game_name = info.get("name", game_name)
+                                    if info.get("price_overview"):
+                                        game_price = round(info["price_overview"]["final"] / 100.0, 2)
+                                    elif info.get("is_free"):
+                                        game_price = 0.0
+                    except Exception:
+                        pass
+                        
+                    games.append((priority, app_id, game_name, game_price))
 
                 games.sort(key=lambda item: item[0])
                 return games, None
