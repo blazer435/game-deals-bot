@@ -39,85 +39,45 @@ REGIONS = {
 }
 
 STORES = {
-    "1": "Steam",
-    "2": "GamersGate",
-    "3": "GreenManGaming",
-    "7": "GOG",
-    "8": "Origin / EA App",
-    "11": "Humble Store",
-    "13": "Ubisoft Store",
-    "15": "Fanatical",
-    "21": "WinGameStore",
-    "23": "GameBillet",
-    "24": "Voidu",
-    "25": "Epic Games Store",
-    "27": "Gamesplanet",
-    "28": "Gamesload",
-    "29": "2Game",
-    "30": "IndieGala",
-    "31": "Blizzard Shop",
-    "33": "DLGamer",
-    "34": "Noctre",
-    "35": "DreamGame"
+    "1": "Steam", "2": "GamersGate", "3": "GreenManGaming", "7": "GOG",
+    "8": "Origin / EA App", "11": "Humble Store", "13": "Ubisoft Store",
+    "15": "Fanatical", "21": "WinGameStore", "23": "GameBillet",
+    "24": "Voidu", "25": "Epic Games Store", "27": "Gamesplanet",
+    "28": "Gamesload", "29": "2Game", "30": "IndieGala",
+    "31": "Blizzard Shop", "33": "DLGamer", "34": "Noctre", "35": "DreamGame"
 }
 
 ALIASES = {
-    "раст": "Rust",
-    "гта 5": "Grand Theft Auto V",
-    "гта5": "Grand Theft Auto V",
-    "gta 5": "Grand Theft Auto V",
-    "gta5": "Grand Theft Auto V",
-    "ведьмак 3": "The Witcher 3: Wild Hunt",
-    "ведьмак": "The Witcher 3: Wild Hunt",
-    "witcher 3": "The Witcher 3: Wild Hunt",
-    "киберпанк": "Cyberpunk 2077",
-    "киберпанк 2077": "Cyberpunk 2077",
-    "рдр 2": "Red Dead Redemption 2",
-    "рдр2": "Red Dead Redemption 2",
-    "rdr 2": "Red Dead Redemption 2",
-    "rdr2": "Red Dead Redemption 2",
-    "элден ринг": "Elden Ring",
-    "дарк соулс 3": "Dark Souls III",
-    "скайрим": "The Elder Scrolls V: Skyrim",
-    "фоллаут 4": "Fallout 4",
-    "метро исход": "Metro Exodus",
-    "сталкер": "S.T.A.L.K.E.R.: Shadow of Chernobyl",
-    "дум": "DOOM",
-    "дум этернал": "DOOM Eternal",
-    "террария": "Terraria",
-    "майнкрафт": "Minecraft",
-    "дейз": "DayZ",
-    "дейзи": "DayZ",
-    "арк": "ARK: Survival Evolved",
-    "пабг": "PUBG: BATTLEGROUNDS",
-    "радуга": "Tom Clancy's Rainbow Six Siege",
-    "фифа": "EA SPORTS FC",
-    "хогвартс": "Hogwarts Legacy",
-    "человек паук": "Marvel's Spider-Man Remastered",
-    "год оф вар": "God of War",
-    "ласт оф ас": "The Last of Us Part I",
-    "одни из нас": "The Last of Us Part I",
-    "балдурс гейт 3": "Baldur's Gate 3",
-    "бг3": "Baldur's Gate 3",
-    "bg3": "Baldur's Gate 3",
-    "хэллдайверс 2": "HELLDIVERS 2",
-    "палворлд": "Palworld",
-    "фазмофобия": "Phasmophobia",
-    "летал компани": "Lethal Company"
+    "раст": "Rust", "гта 5": "Grand Theft Auto V", "гта5": "Grand Theft Auto V",
+    "gta 5": "Grand Theft Auto V", "gta5": "Grand Theft Auto V",
+    "ведьмак 3": "The Witcher 3: Wild Hunt", "ведьмак": "The Witcher 3: Wild Hunt",
+    "witcher 3": "The Witcher 3: Wild Hunt", "киберпанк": "Cyberpunk 2077",
+    "киберпанк 2077": "Cyberpunk 2077", "рдр 2": "Red Dead Redemption 2",
+    "рдр2": "Red Dead Redemption 2", "rdr 2": "Red Dead Redemption 2",
+    "rdr2": "Red Dead Redemption 2", "элден ринг": "Elden Ring",
+    "дарк соулс 3": "Dark Souls III", "скайрим": "The Elder Scrolls V: Skyrim",
+    "фоллаут 4": "Fallout 4", "метро исход": "Metro Exodus",
+    "сталкер": "S.T.A.L.K.E.R.: Shadow of Chernobyl", "дум": "DOOM",
+    "дум этернал": "DOOM Eternal", "террария": "Terraria", "майнкрафт": "Minecraft",
+    "дейз": "DayZ", "дейзи": "DayZ", "арк": "ARK: Survival Evolved",
+    "пабг": "PUBG: BATTLEGROUNDS", "радуга": "Tom Clancy's Rainbow Six Siege",
+    "фифа": "EA SPORTS FC", "хогвартс": "Hogwarts Legacy",
+    "человек паук": "Marvel's Spider-Man Remastered", "год оф вар": "God of War",
+    "ласт оф ас": "The Last of Us Part I", "одни из нас": "The Last of Us Part I",
+    "балдурс гейт 3": "Baldur's Gate 3", "бг3": "Baldur's Gate 3",
+    "bg3": "Baldur's Gate 3", "хэллдайверс 2": "HELLDIVERS 2",
+    "палворлд": "Palworld", "фазмофобия": "Phasmophobia", "летал компани": "Lethal Company"
 }
 
 LAST_MANUAL_REFRESH = {}
-
 
 class AddGameStates(StatesGroup):
     waiting_for_title = State()
     waiting_for_price = State()
     waiting_for_wishlist = State()
 
-
 async def handle(request):
     return web.Response(text="Bot is alive!")
-
 
 async def start_web_server():
     app = web.Application()
@@ -128,7 +88,6 @@ async def start_web_server():
     site = web.TCPSite(runner, '0.0.0.0', port)
     await site.start()
 
-
 def init_db():
     conn = sqlite3.connect('games.db')
     cursor = conn.cursor()
@@ -137,8 +96,7 @@ def init_db():
     cursor.execute('''CREATE TABLE IF NOT EXISTS users
                       (user_id INTEGER PRIMARY KEY, is_premium INTEGER DEFAULT 0, total_added INTEGER DEFAULT 0,
                        only_steam INTEGER DEFAULT 0, bonus_slots INTEGER DEFAULT 0, referred_by INTEGER, region TEXT DEFAULT 'by')''')
-    cursor.execute('''CREATE TABLE IF NOT EXISTS sent_freebies
-                      (deal_id TEXT PRIMARY KEY)''')
+    cursor.execute('''CREATE TABLE IF NOT EXISTS sent_freebies (deal_id TEXT PRIMARY KEY)''')
 
     alter_queries = [
         "ALTER TABLE users ADD COLUMN only_steam INTEGER DEFAULT 0",
@@ -157,7 +115,6 @@ def init_db():
     conn.commit()
     conn.close()
 
-
 def format_price(amount: float, region: str) -> str:
     reg = REGIONS.get(region, REGIONS.get("by"))
     symbol = reg.get("symbol", "$")
@@ -166,23 +123,20 @@ def format_price(amount: float, region: str) -> str:
         return f"{val} {symbol}"
     return f"{round(amount, 2)}$"
 
-
 def get_steam_header_url(steam_app_id: str) -> str:
     if not steam_app_id:
         return ""
-    return f"https://steamstatic.com{steam_app_id}/header.jpg"
-
+    return f"https://cdn.cloudflare.steamstatic.com/steam/apps/{steam_app_id}/header.jpg"
 
 def normalize_game_title(raw_title: str) -> str:
     cleaned = re.sub(r'["\'«»“”]', '', raw_title).strip()
     lower_key = cleaned.lower()
     return ALIASES.get(lower_key, cleaned)
 
-
 async def get_steam_region_price(session: aiohttp.ClientSession, steam_app_id: str, region: str = "by"):
     if not steam_app_id:
         return None, None
-    url = "https://steampowered.com"
+    url = "https://store.steampowered.com/api/appdetails"
     params = {"appids": str(steam_app_id), "cc": region, "l": "russian"}
     try:
         async with session.get(url, params=params, timeout=6) as resp:
@@ -201,9 +155,8 @@ async def get_steam_region_price(session: aiohttp.ClientSession, steam_app_id: s
         print(f"Ошибка Steam Store API ({steam_app_id}, {region}): {e}")
     return None, None
 
-
 async def search_steam_fallback(session: aiohttp.ClientSession, search_title: str, region: str = "by"):
-    url = "https://steampowered.com"
+    url = "https://store.steampowered.com/api/storesearch"
     params = {"term": search_title, "l": "russian", "cc": region}
     try:
         async with session.get(url, params=params, timeout=6) as resp:
@@ -216,16 +169,15 @@ async def search_steam_fallback(session: aiohttp.ClientSession, search_title: st
                     name = first_item.get("name", search_title)
                     price, _ = await get_steam_region_price(session, app_id, region)
                     if price is not None:
-                        link = f"https://steampowered.com{app_id}/"
+                        link = f"https://store.steampowered.com/app/{app_id}/"
                         return f"steam_{app_id}", price, name, "Steam", app_id, None, link
     except Exception as e:
         print(f"Ошибка резервного поиска Steam: {e}")
     return None, None, None, None, None, None, None
 
-
 async def search_game(title: str, only_steam: bool = False, region: str = "by"):
     search_title = normalize_game_title(title)
-    url = "https://cheapshark.com"
+    url = "https://www.cheapshark.com/api/1.0/games"
     params = {"title": search_title, "limit": 25}
 
     async with aiohttp.ClientSession(headers=HEADERS) as session:
@@ -254,53 +206,60 @@ async def search_game(title: str, only_steam: bool = False, region: str = "by"):
                 if not best_matches:
                     return await search_steam_fallback(session, search_title, region)
 
-                best_matches.sort(key=lambda item: (-item, item))
-                _, _, target = next(iter(best_matches))
+                best_matches.sort(key=lambda item: (-item[0], item[1]))
+                _, _, target = best_matches[0]
 
                 game_id = target.get('gameID')
                 clean_title = target.get('external', search_title)
                 steam_app_id = target.get('steamAppID')
 
-                details_url = "https://cheapshark.com"
+                details_url = "https://www.cheapshark.com/api/1.0/games"
                 async with session.get(details_url, params={"id": game_id}, timeout=8) as det_resp:
                     if det_resp.status == 200:
                         det_data = await det_resp.json()
                         deals = det_data.get("deals", [])
-
-cheapest_ever_raw = det_data.get("cheapestPriceEver", {}).get("price")
-cheapest_ever = float(cheapest_ever_raw) if (cheapest_ever_raw and region == "by") else None
-if not steam_app_id:
-steam_app_id = det_data.get("info", {}).get("steamAppID")
-steam_price, _ = await get_steam_region_price(session, steam_app_id, region)
-steam_link = f"steampowered.com{steam_app_id}/" if steam_app_id else ""
-if region in ("ru", "kz"):
-if steam_price is not None:
-return game_id, steam_price, clean_title, "Steam", steam_app_id, None, steam_link
-return await search_steam_fallback(session, search_title, region)
-candidates = []
-if steam_price is not None:
-candidates.append((steam_price, "Steam", steam_link))
-if not only_steam:
-for d in deals:
-store_id = str(d.get("storeID", ""))
-if store_id == "1" and steam_price is not None:
-continue
-price = float(d.get("price", 999))
-store_name = STORES.get(store_id, f"Магазин #{store_id}")
-link = f"cheapshark.com{d.get('dealID')}"
-candidates.append((price, store_name, link))
-elif steam_price is None:
-for d in deals:
-if str(d.get("storeID")) == "1":
-link = f"cheapshark.com{d.get('dealID')}"
-candidates.append((float(d.get("price", 999)), "Steam", link))
-if candidates:
-best_price, best_store, best_link = min(candidates, key=lambda x: x)
-return game_id, best_price, clean_title, best_store, steam_app_id, cheapest_ever, best_link
-return await search_steam_fallback(session, search_title, region)
-except Exception as e:
-print(f"Ошибка запроса к API: {e}")
-return await search_steam_fallback(session, search_title, region)
+                        
+                        cheapest_ever_raw = det_data.get("cheapestPriceEver", {}).get("price")
+                        cheapest_ever = float(cheapest_ever_raw) if (cheapest_ever_raw and region == "by") else None
+                        
+                        if not steam_app_id:
+                            steam_app_id = det_data.get("info", {}).get("steamAppID")
+                            
+                        steam_price, _ = await get_steam_region_price(session, steam_app_id, region)
+                        steam_link = f"https://store.steampowered.com/app/{steam_app_id}/" if steam_app_id else ""
+                        
+                        if region in ("ru", "kz"):
+                            if steam_price is not None:
+                                return game_id, steam_price, clean_title, "Steam", steam_app_id, None, steam_link
+                            return await search_steam_fallback(session, search_title, region)
+                            
+                        candidates = []
+                        if steam_price is not None:
+                            candidates.append((steam_price, "Steam", steam_link))
+                            
+                        if not only_steam:
+                            for d in deals:
+                                store_id = str(d.get("storeID", ""))
+                                if store_id == "1" and steam_price is not None:
+                                    continue
+                                price = float(d.get("price", 999))
+                                store_name = STORES.get(store_id, f"Магазин #{store_id}")
+                                link = f"https://www.cheapshark.com/redirect?dealID={d.get('dealID')}"
+                                candidates.append((price, store_name, link))
+                        elif steam_price is None:
+                            for d in deals:
+                                if str(d.get("storeID")) == "1":
+                                    link = f"https://www.cheapshark.com/redirect?dealID={d.get('dealID')}"
+                                    candidates.append((float(d.get("price", 999)), "Steam", link))
+                                    
+                        if candidates:
+                            best_price, best_store, best_link = min(candidates, key=lambda x: x[0])
+                            return game_id, best_price, clean_title, best_store, steam_app_id, cheapest_ever, best_link
+                            
+                return await search_steam_fallback(session, search_title, region)
+        except Exception as e:
+            print(f"Ошибка запроса к API: {e}")
+            return await search_steam_fallback(session, search_title, region)
 
 async def parse_steam_wishlist(profile_url: str, region: str = "by"):
     cleaned = profile_url.strip().rstrip("/")
@@ -322,7 +281,7 @@ async def parse_steam_wishlist(profile_url: str, region: str = "by"):
     async with aiohttp.ClientSession(headers=HEADERS) as session:
         if not steam_id64 and vanity:
             try:
-                async with session.get(f"https://steamcommunity.com{vanity}/?xml=1", timeout=8) as resp:
+                async with session.get(f"https://steamcommunity.com/id/{vanity}/?xml=1", timeout=8) as resp:
                     if resp.status == 200:
                         xml_text = await resp.text()
                         m = re.search(r"<steamID64>(\d+)</steamID64>", xml_text)
@@ -334,7 +293,7 @@ async def parse_steam_wishlist(profile_url: str, region: str = "by"):
         if not steam_id64:
             return None, "Не удалось определить профиль Steam. Проверь правильность ссылки."
 
-        wishlist_url = f"https://steampowered.com{steam_id64}/wishlistdata/?p=0&cc={region}"
+        wishlist_url = f"https://store.steampowered.com/wishlist/profiles/{steam_id64}/wishlistdata/?p=0&cc={region}"
         try:
             async with session.get(wishlist_url, timeout=10) as resp:
                 if resp.status != 200:
@@ -356,15 +315,14 @@ async def parse_steam_wishlist(profile_url: str, region: str = "by"):
                         price = round(float(first_sub.get("price", 0)) / 100.0, 2)
                     games.append((priority, str(app_id), name, price))
 
-                games.sort(key=lambda item: item)
+                games.sort(key=lambda item: item[0])
                 return games, None
         except Exception as e:
             print(f"Ошибка загрузки вишлиста Steam: {e}")
             return None, "Ошибка при обращении к серверам Steam. Попробуй через минуту."
 
-
 async def fetch_free_games():
-    url = "https://cheapshark.com"
+    url = "https://www.cheapshark.com/api/1.0/deals"
     params = {"upperPrice": 0, "pageSize": 25}
     freebies = []
     async with aiohttp.ClientSession(headers=HEADERS) as session:
@@ -387,21 +345,15 @@ async def fetch_free_games():
                                 "title": title,
                                 "normal_price": normal_price,
                                 "store": store_name,
-                                "url": f"https://cheapshark.com{deal_id}"
+                                "url": f"https://www.cheapshark.com/redirect?dealID={deal_id}"
                             })
         except Exception as e:
             print(f"Ошибка получения раздач: {e}")
     return freebies
 
-
 async def fetch_top_deals():
-    url = "https://cheapshark.com"
-    params = {
-        "onSale": 1,
-        "steamRating": 80,
-        "pageSize": 30,
-        "sortBy": "Savings"
-    }
+    url = "https://www.cheapshark.com/api/1.0/deals"
+    params = {"onSale": 1, "steamRating": 80, "pageSize": 30, "sortBy": "Savings"}
     top_deals = []
     async with aiohttp.ClientSession(headers=HEADERS) as session:
         try:
@@ -421,20 +373,15 @@ async def fetch_top_deals():
                             store_name = STORES.get(store_id, f"Магазин #{store_id}")
                             deal_id = deal.get("dealID", "")
                             top_deals.append({
-                                "title": title,
-                                "sale_price": sale_price,
-                                "normal_price": normal_price,
-                                "savings": savings,
-                                "store": store_name,
-                                "steam_app_id": steam_app_id,
-                                "url": f"https://cheapshark.com{deal_id}"
+                                "title": title, "sale_price": sale_price, "normal_price": normal_price,
+                                "savings": savings, "store": store_name, "steam_app_id": steam_app_id,
+                                "url": f"https://www.cheapshark.com/redirect?dealID={deal_id}"
                             })
                             if len(top_deals) >= 6:
                                 break
         except Exception as e:
             print(f"Ошибка получения топ-скидок: {e}")
     return top_deals
-
 
 def get_main_menu() -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(
@@ -447,7 +394,6 @@ def get_main_menu() -> ReplyKeyboardMarkup:
         resize_keyboard=True
     )
 
-
 def get_settings_keyboard(only_steam: int, region: str) -> InlineKeyboardMarkup:
     store_text = "🎮 Магазины: Только Steam" if only_steam else "🌐 Магазины: Все магазины"
     reg_info = REGIONS.get(region, REGIONS.get("by"))
@@ -457,29 +403,19 @@ def get_settings_keyboard(only_steam: int, region: str) -> InlineKeyboardMarkup:
         [InlineKeyboardButton(text=reg_text, callback_data="cycle_region")]
     ])
 
-
 async def send_game_card(target_chat_id: int, steam_app_id: str, caption: str, reply_markup=None):
     photo_url = get_steam_header_url(steam_app_id)
     if photo_url:
         try:
             await bot.send_photo(
-                chat_id=target_chat_id,
-                photo=photo_url,
-                caption=caption,
-                parse_mode="HTML",
-                reply_markup=reply_markup
+                chat_id=target_chat_id, photo=photo_url, caption=caption, parse_mode="HTML", reply_markup=reply_markup
             )
             return
         except Exception:
             pass
     await bot.send_message(
-        chat_id=target_chat_id,
-        text=caption,
-        parse_mode="HTML",
-        reply_markup=reply_markup,
-        disable_web_page_preview=True
+        chat_id=target_chat_id, text=caption, parse_mode="HTML", reply_markup=reply_markup, disable_web_page_preview=True
     )
-
 
 async def process_add_game(message: Message, user_id: int, game_title: str, target_price: float):
     conn = sqlite3.connect('games.db')
@@ -523,55 +459,57 @@ async def process_add_game(message: Message, user_id: int, game_title: str, targ
         await send_game_card(message.chat.id, steam_app_id, caption, reply_markup=get_main_menu())
         return
 
-if not is_premium:
-cursor.execute("SELECT COUNT(*) FROM tracked_games WHERE user_id = ?", (user_id,))
-(count,) = cursor.fetchone()
-if count >= max_active_slots:
-conn.close()
-await message.answer(
-f"🚫 У тебя заняты все слоты ({count} из {max_active_slots}).\n\n"
-"Удали игру в разделе 📋 Мои игры, пригласи друзей (+1 слот за друга, за 5 друзей — Премиум навсегда!) или купи Премиум безлимит за 100 Stars: /buy",
-parse_mode="HTML",
-reply_markup=get_main_menu()
-)
-return
-if total_added >= (10 + bonus_slots * 3):
-conn.close()
-await message.answer(
-"🚫 Ты исчерпал лимит бесплатных добавлений.\n\n"
-"Пригласи друзей (👥 Пригласить друга) или купи Премиум безлимит за 100 Stars: /buy",
-parse_mode="HTML",
-reply_markup=get_main_menu()
-)
-return
-history_note = ""
-if cheapest_ever is not None:
-hist_fmt = format_price(cheapest_ever, region)
-history_note = f"\n📉 Исторический минимум: {hist_fmt}"
-if target_price < cheapest_ever:
-history_note += " (ниже твоей цели, придётся подождать)"
-if current_price <= target_price:
-caption = (
-f"🔥 Ого! Игра {clean_title} уже стоит {curr_fmt} в {store_name} — дешевле твоей цели ({targ_fmt})!"
-f"{history_note}\n👉 Открыть в магазине"
-)
-else:
-caption = (
-f"✅ Добавлено в отслеживание!\n"
-f"Игра: {clean_title}\n"
-f"Цена сейчас: {curr_fmt} ({store_name})\n"
-f"Твоя цель: {targ_fmt}"
-f"{history_note}"
-)
-await send_game_card(message.chat.id, steam_app_id, caption, reply_markup=get_main_menu())
-cursor.execute(
-"INSERT INTO tracked_games (user_id, game_id, game_name, target_price, current_price, steam_app_id, buy_url) VALUES (?, ?, ?, ?, ?, ?, ?)",
-(user_id, str(game_id), clean_title, target_price, current_price, str(steam_app_id) if steam_app_id else "", buy_url or "")
-)
-if not is_premium:
-cursor.execute("UPDATE users SET total_added = total_added + 1 WHERE user_id = ?", (user_id,))
-conn.commit()
-conn.close()
+    if not is_premium:
+        cursor.execute("SELECT COUNT(*) FROM tracked_games WHERE user_id = ?", (user_id,))
+        (count,) = cursor.fetchone()
+        if count >= max_active_slots:
+            conn.close()
+            await message.answer(
+                f"🚫 У тебя заняты все слоты ({count} из {max_active_slots}).\n\n"
+                "Удали игру в разделе 📋 Мои игры, пригласи друзей (+1 слот за друга, за 5 друзей — Премиум навсегда!) или купи Премиум безлимит за 100 Stars: /buy",
+                parse_mode="HTML", reply_markup=get_main_menu()
+            )
+            return
+        if total_added >= (10 + bonus_slots * 3):
+            conn.close()
+            await message.answer(
+                "🚫 Ты исчерпал лимит бесплатных добавлений.\n\n"
+                "Пригласи друзей (👥 Пригласить друга) или купи Премиум безлимит за 100 Stars: /buy",
+                parse_mode="HTML", reply_markup=get_main_menu()
+            )
+            return
+
+    history_note = ""
+    if cheapest_ever is not None:
+        hist_fmt = format_price(cheapest_ever, region)
+        history_note = f"\n📉 Исторический минимум: {hist_fmt}"
+        if target_price < cheapest_ever:
+            history_note += " (ниже твоей цели, придётся подождать)"
+
+    if current_price <= target_price:
+        caption = (
+            f"🔥 Ого! Игра {clean_title} уже стоит {curr_fmt} в {store_name} — дешевле твоей цели ({targ_fmt})!"
+            f"{history_note}\n👉 Открыть в магазине"
+        )
+    else:
+        caption = (
+            f"✅ Добавлено в отслеживание!\n"
+            f"Игра: {clean_title}\n"
+            f"Цена сейчас: {curr_fmt} ({store_name})\n"
+            f"Твоя цель: {targ_fmt}"
+            f"{history_note}"
+        )
+
+    await send_game_card(message.chat.id, steam_app_id, caption, reply_markup=get_main_menu())
+
+    cursor.execute(
+        "INSERT INTO tracked_games (user_id, game_id, game_name, target_price, current_price, steam_app_id, buy_url) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (user_id, str(game_id), clean_title, target_price, current_price, str(steam_app_id) if steam_app_id else "", buy_url or "")
+    )
+    if not is_premium:
+        cursor.execute("UPDATE users SET total_added = total_added + 1 WHERE user_id = ?", (user_id,))
+    conn.commit()
+    conn.close()
 
 @dp.message(CommandStart())
 async def start_cmd(message: Message, command: CommandObject, state: FSMContext):
@@ -592,10 +530,7 @@ async def start_cmd(message: Message, command: CommandObject, state: FSMContext)
         except ValueError:
             pass
 
-    cursor.execute(
-        "INSERT OR IGNORE INTO users (user_id, referred_by) VALUES (?, ?)",
-        (user_id, referrer_id)
-    )
+    cursor.execute("INSERT OR IGNORE INTO users (user_id, referred_by) VALUES (?, ?)", (user_id, referrer_id))
 
     if is_new_user and referrer_id:
         cursor.execute("INSERT OR IGNORE INTO users (user_id) VALUES (?)", (referrer_id,))
@@ -635,26 +570,20 @@ async def start_cmd(message: Message, command: CommandObject, state: FSMContext)
     await message.answer(text, parse_mode="HTML", reply_markup=get_main_menu())
     await message.answer("Настройки магазинов и региона:", reply_markup=get_settings_keyboard(only_steam, region))
 
-
 @dp.message(F.text == "➕ Добавить игру")
 async def btn_add_start(message: Message, state: FSMContext):
     await state.set_state(AddGameStates.waiting_for_title)
-    cancel_kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="❌ Отмена", callback_data="cancel_fsm")]
-    ])
+    cancel_kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="❌ Отмена", callback_data="cancel_fsm")]])
     await message.answer(
         "🎮 <b>Напиши название игры</b> (можно по-русски или сокращённо, например: <i>Ведьмак 3</i>, <i>Раст</i>, <i>Cyberpunk 2077</i>):",
-        parse_mode="HTML",
-        reply_markup=cancel_kb
+        parse_mode="HTML", reply_markup=cancel_kb
     )
-
 
 @dp.callback_query(F.data == "cancel_fsm")
 async def cancel_fsm_callback(callback: CallbackQuery, state: FSMContext):
     await state.clear()
     await callback.message.edit_text("Действие отменено.")
     await callback.answer()
-
 
 @dp.message(AddGameStates.waiting_for_title)
 async def fsm_receive_title(message: Message, state: FSMContext):
@@ -677,15 +606,11 @@ async def fsm_receive_title(message: Message, state: FSMContext):
 
     await state.update_data(game_title=message.text.strip())
     await state.set_state(AddGameStates.waiting_for_price)
-    cancel_kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="❌ Отмена", callback_data="cancel_fsm")]
-    ])
+    cancel_kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="❌ Отмена", callback_data="cancel_fsm")]])
     await message.answer(
         f"💰 Отлично! Теперь введи <b>желаемую цену ({symbol})</b> для игры <b>{message.text.strip()}</b> (например: <code>{example_price}</code>):",
-        parse_mode="HTML",
-        reply_markup=cancel_kb
+        parse_mode="HTML", reply_markup=cancel_kb
     )
-
 
 @dp.message(AddGameStates.waiting_for_price)
 async def fsm_receive_price(message: Message, state: FSMContext):
@@ -702,7 +627,6 @@ async def fsm_receive_price(message: Message, state: FSMContext):
     game_title = data.get("game_title")
     await state.clear()
     await process_add_game(message, message.from_user.id, game_title, target_price)
-
 
 @dp.message(Command("add"))
 async def add_game_cmd(message: Message, state: FSMContext):
@@ -721,22 +645,17 @@ async def add_game_cmd(message: Message, state: FSMContext):
     except ValueError:
         await message.answer("Ошибка в цене. Введи число, например: 15")
 
-
 @dp.message(Command("wishlist"))
 @dp.message(F.text == "📥 Импорт Steam")
 async def wishlist_start(message: Message, state: FSMContext):
     await state.set_state(AddGameStates.waiting_for_wishlist)
-    cancel_kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="❌ Отмена", callback_data="cancel_fsm")]
-    ])
+    cancel_kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="❌ Отмена", callback_data="cancel_fsm")]])
     await message.answer(
         "📥 <b>Импорт списка желаемого (Wishlist) из Steam</b>\n\n"
-        "Отправь ссылку на свой профиль Steam (например: <code>https://steamcommunity.com</code> или <code>https://steamcommunity.com...</code>).\n\n"
+        "Отправь ссылку на свой профиль Steam (например: <code>https://steamcommunity.com/id/username</code> или <code>https://steamcommunity.com/profiles/76561198000000000</code>).\n\n"
         "<i>⚠️ Важно: в настройках приватности Steam доступ к «Игровой информации» должен быть открыт для всех.</i>",
-        parse_mode="HTML",
-        reply_markup=cancel_kb
+        parse_mode="HTML", reply_markup=cancel_kb
     )
-
 
 @dp.message(AddGameStates.waiting_for_wishlist)
 async def wishlist_process(message: Message, state: FSMContext):
@@ -765,7 +684,6 @@ async def wishlist_process(message: Message, state: FSMContext):
     if err:
         await message.answer(f"❌ {err}", parse_mode="HTML", reply_markup=get_main_menu())
         return
-
     if not wishlist_games:
         await message.answer("В твоём списке желаемого Steam пока нет игр.", reply_markup=get_main_menu())
         return
@@ -777,8 +695,7 @@ async def wishlist_process(message: Message, state: FSMContext):
         await message.answer(
             f"🚫 У тебя найдено <b>{len(wishlist_games)}</b> игр в вишлисте, но все слоты ({current_count}/{max_slots}) уже заняты!\n\n"
             "Освободи место в <b>📋 Мои игры</b>, пригласи 5 друзей (Премиум бесплатно!) или оформи Премиум безлимит за 100 Stars: /buy",
-            parse_mode="HTML",
-            reply_markup=get_main_menu()
+            parse_mode="HTML", reply_markup=get_main_menu()
         )
         return
 
@@ -796,7 +713,7 @@ async def wishlist_process(message: Message, state: FSMContext):
 
         curr_p = price if price is not None else 0.0
         target_p = round(curr_p * 0.8, 2) if curr_p > 0 else 0.0
-        buy_url = f"https://steampowered.com{app_id}/"
+        buy_url = f"https://store.steampowered.com/app/{app_id}/"
 
         cursor.execute(
             "INSERT INTO tracked_games (user_id, game_id, game_name, target_price, current_price, steam_app_id, buy_url) VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -804,434 +721,478 @@ async def wishlist_process(message: Message, state: FSMContext):
         )
         added_list.append((name, curr_p, target_p))
 
-if not is_premium and added_list:
-cursor.execute("UPDATE users SET total_added = total_added + ? WHERE user_id = ?", (len(added_list), user_id))
-conn.commit()
-conn.close()
-if not added_list:
-await message.answer("Все подходящие игры из вишлиста уже добавлены в твой список!", reply_markup=get_main_menu())
-return
-text = f"✅ Импортировано игр из Steam: {len(added_list)} (цель выставлена на -20% от текущей цены):\n\n"
-for name, curr_p, target_p in added_list:
-text += f"• {name} — сейчас {format_price(curr_p, region)} → цель {format_price(target_p, region)}\n"
-remaining = len(wishlist_games) - len(added_list)
-if not is_premium and remaining > 0:
-text += (
-f"\n🔒 В вишлисте осталось ещё {remaining} игр.\n"
-"Хочешь импортировать весь список без ограничений? Активируй Премиум за 100 Stars: /buy"
-)
-await message.answer(text, parse_mode="HTML", reply_markup=get_main_menu())
+    if not is_premium and added_list:
+        cursor.execute("UPDATE users SET total_added = total_added + ? WHERE user_id = ?", (len(added_list), user_id))
+    conn.commit()
+    conn.close()
+
+    if not added_list:
+        await message.answer("Все подходящие игры из вишлиста уже добавлены в твой список!", reply_markup=get_main_menu())
+        return
+
+    text = f"✅ Импортировано игр из Steam: {len(added_list)} (цель выставлена на -20% от текущей цены):\n\n"
+    for name, curr_p, target_p in added_list:
+        text += f"• {name} — сейчас {format_price(curr_p, region)} → цель {format_price(target_p, region)}\n"
+
+    remaining = len(wishlist_games) - len(added_list)
+    if not is_premium and remaining > 0:
+        text += (
+            f"\n🔒 В вишлисте осталось ещё {remaining} игр.\n"
+            "Хочешь импортировать весь список без ограничений? Активируй Премиум за 100 Stars: /buy"
+        )
+    await message.answer(text, parse_mode="HTML", reply_markup=get_main_menu())
+
 async def build_games_list_view(user_id: int):
-conn = sqlite3.connect('games.db')
-cursor = conn.cursor()
-cursor.execute("SELECT COALESCE(region, 'by') FROM users WHERE user_id = ?", (user_id,))
-row = cursor.fetchone()
-(region,) = row if row else ("by",)
-cursor.execute("SELECT rowid, game_name, target_price, current_price, buy_url FROM tracked_games WHERE user_id = ?", (user_id,))
-games = cursor.fetchall()
-conn.close()
-if not games:
-return None, None
-text = "📋 Твои отслеживаемые игры:\n\n"
-buttons = [
-[InlineKeyboardButton(text="🔄 Проверить цены сейчас", callback_data="refresh_prices")]
-]
-for rowid, name, target_p, curr_p, buy_url in games:
-curr_fmt = format_price(curr_p, region)
-targ_fmt = format_price(target_p, region)
-link_part = f" — Магазин" if buy_url else ""
-text += f"• {name}{link_part}\n   Цель: {targ_fmt} | Сейчас: {curr_fmt}\n\n"
-buttons.append([InlineKeyboardButton(text=f"❌ Удалить {name[:22]}", callback_data=f"del_{rowid}")])
-return text, InlineKeyboardMarkup(inline_keyboard=buttons)
+    conn = sqlite3.connect('games.db')
+    cursor = conn.cursor()
+    cursor.execute("SELECT COALESCE(region, 'by') FROM users WHERE user_id = ?", (user_id,))
+    row = cursor.fetchone()
+    (region,) = row if row else ("by",)
+    cursor.execute("SELECT rowid, game_name, target_price, current_price, buy_url FROM tracked_games WHERE user_id = ?", (user_id,))
+    games = cursor.fetchall()
+    conn.close()
+
+    if not games:
+        return None, None
+
+    text = "📋 Твои отслеживаемые игры:\n\n"
+    buttons = [[InlineKeyboardButton(text="🔄 Проверить цены сейчас", callback_data="refresh_prices")]]
+    for rowid, name, target_p, curr_p, buy_url in games:
+        curr_fmt = format_price(curr_p, region)
+        targ_fmt = format_price(target_p, region)
+        link_part = f" — <a href='{buy_url}'>Магазин</a>" if buy_url else ""
+        text += f"• {name}{link_part}\n   Цель: {targ_fmt} | Сейчас: {curr_fmt}\n\n"
+        buttons.append([InlineKeyboardButton(text=f"❌ Удалить {name[:22]}", callback_data=f"del_{rowid}")])
+    return text, InlineKeyboardMarkup(inline_keyboard=buttons)
+
 @dp.message(Command("list"))
 @dp.message(F.text == "📋 Мои игры")
 async def list_games(message: Message):
-text, kb = await build_games_list_view(message.from_user.id)
-if not text:
-await message.answer("У тебя пока нет отслеживаемых игр. Нажми ➕ Добавить игру или 📥 Импорт Steam!", parse_mode="HTML", reply_markup=get_main_menu())
-return
-await message.answer(text, parse_mode="HTML", reply_markup=kb, disable_web_page_preview=True)
+    text, kb = await build_games_list_view(message.from_user.id)
+    if not text:
+        await message.answer("У тебя пока нет отслеживаемых игр. Нажми ➕ Добавить игру или 📥 Импорт Steam!", parse_mode="HTML", reply_markup=get_main_menu())
+        return
+    await message.answer(text, parse_mode="HTML", reply_markup=kb, disable_web_page_preview=True)
+
 @dp.callback_query(F.data == "refresh_prices")
 async def refresh_prices_callback(callback: CallbackQuery):
-user_id = callback.from_user.id
-now = time.time()
-last_ts = LAST_MANUAL_REFRESH.get(user_id, 0)
-if now - last_ts < 60:
-wait_sec = int(60 - (now - last_ts))
-await callback.answer(f"⏳ Подожди ещё {wait_sec} сек. перед следующим обновлением.", show_alert=True)
-return
-LAST_MANUAL_REFRESH[user_id] = now
-await callback.answer("🔄 Обновляю цены...")
-conn = sqlite3.connect('games.db')
-cursor = conn.cursor()
-cursor.execute("SELECT only_steam, COALESCE(region, 'by') FROM users WHERE user_id = ?", (user_id,))
-row = cursor.fetchone()
-only_steam_raw, region = row if row else (0, "by")
-only_steam = bool(only_steam_raw)
-cursor.execute("SELECT rowid, game_id, game_name, target_price, current_price, steam_app_id FROM tracked_games WHERE user_id = ?", (user_id,))
-games = cursor.fetchall()
-updated_count = 0
-async with aiohttp.ClientSession(headers=HEADERS) as session:
-for rowid, game_id, game_name, target_price, last_price, steam_app_id in games:
-try:
-candidates = []
-if str(game_id).startswith("steam_"):
-s_price, _ = await get_steam_region_price(session, steam_app_id, region)
-if s_price is not None:
-candidates.append((s_price, "Steam", f"steampowered.com{steam_app_id}/"))
-else:
-async with session.get("cheapshark.com", params={"id": game_id}, timeout=8) as resp:
-if resp.status == 200:
-data = await resp.json()
-deals = data.get("deals", [])
-if not steam_app_id:
-steam_app_id = data.get("info", {}).get("steamAppID")
-s_price, _ = await get_steam_region_price(session, steam_app_id, region)
-s_link = f"steampowered.com{steam_app_id}/" if steam_app_id else ""
-if region in ("ru", "kz"):
-if s_price is not None:
-candidates.append((s_price, "Steam", s_link))
-else:
-if s_price is not None:
-candidates.append((s_price, "Steam", s_link))
-if not only_steam:
-for d in deals:
-s_id = str(d.get("storeID", ""))
-if s_id == "1" and s_price is not None:
-continue
-candidates.append((float(d.get("price", 999)), STORES.get(s_id, "Магазин"), f"cheapshark.com{d.get('dealID')}"))
-elif s_price is None:
-for d in deals:
-if str(d.get("storeID")) == "1":
-candidates.append((float(d.get("price", 999)), "Steam", f"cheapshark.com{d.get('dealID')}"))
-if candidates:
-new_price, store_name, buy_link = min(candidates, key=lambda x: x)
-cursor.execute(
-"UPDATE tracked_games SET current_price = ?, buy_url = ? WHERE rowid = ?",
-(new_price, buy_link, rowid)
-)
-updated_count += 1
-if new_price <= target_price and new_price < last_price:
-caption = (
-f"🔥 СКИДКА!\n"
-f"Игра: {game_name} ({store_name})\n"
-f"Цена упала до: {format_price(new_price, region)} (цель: {format_price(target_price, region)})\n"
-f"👉 Забрать по скидке"
-)
-await send_game_card(user_id, steam_app_id, caption)
-except Exception as e:
-print(f"Ошибка ручного обновления {game_name}: {e}")
-conn.commit()
-conn.close()
-text, kb = await build_games_list_view(user_id)
-if text:
-try:
-await callback.message.edit_text(text + f"✅ Цены обновлены ({updated_count} игр)", parse_mode="HTML", reply_markup=kb, disable_web_page_preview=True)
-except Exception:
-pass
+    user_id = callback.from_user.id
+    now = time.time()
+    last_ts = LAST_MANUAL_REFRESH.get(user_id, 0)
+    
+    if now - last_ts < 60:
+        wait_sec = int(60 - (now - last_ts))
+        await callback.answer(f"⏳ Подожди ещё {wait_sec} сек. перед следующим обновлением.", show_alert=True)
+        return
+        
+    LAST_MANUAL_REFRESH[user_id] = now
+    await callback.answer("🔄 Обновляю цены...")
+    
+    conn = sqlite3.connect('games.db')
+    cursor = conn.cursor()
+    cursor.execute("SELECT only_steam, COALESCE(region, 'by') FROM users WHERE user_id = ?", (user_id,))
+    row = cursor.fetchone()
+    only_steam_raw, region = row if row else (0, "by")
+    only_steam = bool(only_steam_raw)
+    
+    cursor.execute("SELECT rowid, game_id, game_name, target_price, current_price, steam_app_id FROM tracked_games WHERE user_id = ?", (user_id,))
+    games = cursor.fetchall()
+    updated_count = 0
+    
+    async with aiohttp.ClientSession(headers=HEADERS) as session:
+        for rowid, game_id, game_name, target_price, last_price, steam_app_id in games:
+            try:
+                candidates = []
+                if str(game_id).startswith("steam_"):
+                    s_price, _ = await get_steam_region_price(session, steam_app_id, region)
+                    if s_price is not None:
+                        candidates.append((s_price, "Steam", f"https://store.steampowered.com/app/{steam_app_id}/"))
+                else:
+                    async with session.get("https://www.cheapshark.com/api/1.0/games", params={"id": game_id}, timeout=8) as resp:
+                        if resp.status == 200:
+                            data = await resp.json()
+                            deals = data.get("deals", [])
+                            if not steam_app_id:
+                                steam_app_id = data.get("info", {}).get("steamAppID")
+                            
+                            s_price, _ = await get_steam_region_price(session, steam_app_id, region)
+                            s_link = f"https://store.steampowered.com/app/{steam_app_id}/" if steam_app_id else ""
+                            
+                            if region in ("ru", "kz"):
+                                if s_price is not None:
+                                    candidates.append((s_price, "Steam", s_link))
+                            else:
+                                if s_price is not None:
+                                    candidates.append((s_price, "Steam", s_link))
+                                
+                                if not only_steam:
+                                    for d in deals:
+                                        s_id = str(d.get("storeID", ""))
+                                        if s_id == "1" and s_price is not None:
+                                            continue
+                                        candidates.append((float(d.get("price", 999)), STORES.get(s_id, "Магазин"), f"https://www.cheapshark.com/redirect?dealID={d.get('dealID')}"))
+                                elif s_price is None:
+                                    for d in deals:
+                                        if str(d.get("storeID")) == "1":
+                                            candidates.append((float(d.get("price", 999)), "Steam", f"https://www.cheapshark.com/redirect?dealID={d.get('dealID')}"))
+                
+                if candidates:
+                    new_price, store_name, buy_link = min(candidates, key=lambda x: x[0])
+                    cursor.execute("UPDATE tracked_games SET current_price = ?, buy_url = ? WHERE rowid = ?", (new_price, buy_link, rowid))
+                    updated_count += 1
+                    
+                    if new_price <= target_price and new_price < last_price:
+                        caption = (
+                            f"🔥 СКИДКА!\n"
+                            f"Игра: {game_name} ({store_name})\n"
+                            f"Цена упала до: {format_price(new_price, region)} (цель: {format_price(target_price, region)})\n"
+                            f"👉 Забрать по скидке"
+                        )
+                        await send_game_card(user_id, steam_app_id, caption)
+            except Exception as e:
+                print(f"Ошибка ручного обновления {game_name}: {e}")
+                
+    conn.commit()
+    conn.close()
+
+    text, kb = await build_games_list_view(user_id)
+    if text:
+        try:
+            await callback.message.edit_text(text + f"✅ Цены обновлены ({updated_count} игр)", parse_mode="HTML", reply_markup=kb, disable_web_page_preview=True)
+        except Exception:
+            pass
+
 @dp.callback_query(F.data.startswith("del_"))
 async def delete_game_callback(callback: CallbackQuery):
-, rowid_str = callback.data.split("", 1)
-rowid = int(rowid_str)
-user_id = callback.from_user.id
-conn = sqlite3.connect('games.db')
-cursor = conn.cursor()
-cursor.execute("DELETE FROM tracked_games WHERE rowid = ? AND user_id = ?", (rowid, user_id))
-conn.commit()
-conn.close()
-await callback.answer("Игра удалена ✅")
-text, kb = await build_games_list_view(user_id)
-if not text:
-await callback.message.edit_text("Список отслеживаемых игр пуст.")
-return
-await callback.message.edit_text(text, parse_mode="HTML", reply_markup=kb, disable_web_page_preview=True)
+    _, rowid_str = callback.data.split("_", 1)
+    rowid = int(rowid_str)
+    user_id = callback.from_user.id
+
+    conn = sqlite3.connect('games.db')
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM tracked_games WHERE rowid = ? AND user_id = ?", (rowid, user_id))
+    conn.commit()
+    conn.close()
+
+    await callback.answer("Игра удалена ✅")
+    text, kb = await build_games_list_view(user_id)
+    if not text:
+        await callback.message.edit_text("Список отслеживаемых игр пуст.")
+        return
+    await callback.message.edit_text(text, parse_mode="HTML", reply_markup=kb, disable_web_page_preview=True)
+
 @dp.message(Command("remove"))
 async def remove_game(message: Message):
-try:
-_, raw_id = message.text.split(maxsplit=1)
-game_id = int(raw_id)
-conn = sqlite3.connect('games.db')
-cursor = conn.cursor()
-cursor.execute("DELETE FROM tracked_games WHERE rowid = ? AND user_id = ?", (game_id, message.from_user.id))
-conn.commit()
-conn.close()
-await message.answer("Игра удалена из списка.")
-except ValueError:
-await message.answer("Используй кнопки в разделе 📋 Мои игры или команду /remove ID", parse_mode="HTML")
+    try:
+        _, raw_id = message.text.split(maxsplit=1)
+        game_id = int(raw_id)
+        conn = sqlite3.connect('games.db')
+        cursor = conn.cursor()
+        cursor.execute("DELETE FROM tracked_games WHERE rowid = ? AND user_id = ?", (game_id, message.from_user.id))
+        conn.commit()
+        conn.close()
+        await message.answer("Игра удалена из списка.")
+    except ValueError:
+        await message.answer("Используй кнопки в разделе 📋 Мои игры или команду /remove ID", parse_mode="HTML")
+
 @dp.message(Command("top"))
 @dp.message(F.text == "🔥 Топ скидок")
 async def top_deals_cmd(message: Message):
-await message.answer("🔥 Собираю самые жирные скидки на игры с высоким рейтингом...")
-deals = await fetch_top_deals()
-if not deals:
-await message.answer("Не удалось загрузить подборку. Попробуй через минуту.")
-return
-text = "🔥 Топ скидок дня (рейтинг Steam 80%+):\n\n"
-buttons = []
-for d in deals:
-title = d.get("title", "")
-sale_p = d.get("sale_price", 0)
-norm_p = d.get("normal_price", 0)
-savings = d.get("savings", 0)
-store = d.get("store", "")
-url = d.get("url", "")
-text += (
-f"🎮 {title} (-{savings}%)\n"
-f"   Цена: {sale_p}$ {norm_p}$ ({store}) — Открыть\n\n"
-)
-short_title = title[:24]
-buttons.append([InlineKeyboardButton(text=f"➕ Следить: {short_title}", callback_data=f"qadd:{short_title}")])
-text += "Нажми на кнопку под списком, чтобы сразу добавить игру в отслеживание!"
-await message.answer(text, parse_mode="HTML", reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons), disable_web_page_preview=True)
+    await message.answer("🔥 Собираю самые жирные скидки на игры с высоким рейтингом...")
+    deals = await fetch_top_deals()
+    if not deals:
+        await message.answer("Не удалось загрузить подборку. Попробуй через минуту.")
+        return
+
+    text = "🔥 Топ скидок дня (рейтинг Steam 80%+):\n\n"
+    buttons = []
+    for d in deals:
+        title = d.get("title", "")
+        sale_p = d.get("sale_price", 0)
+        norm_p = d.get("normal_price", 0)
+        savings = d.get("savings", 0)
+        store = d.get("store", "")
+        url = d.get("url", "")
+        text += (
+            f"🎮 {title} (-{savings}%)\n"
+            f"   Цена: {sale_p}$ (было {norm_p}$) ({store}) — <a href='{url}'>Открыть</a>\n\n"
+        )
+        short_title = title[:24]
+        buttons.append([InlineKeyboardButton(text=f"➕ Следить: {short_title}", callback_data=f"qadd:{short_title}")])
+    
+    text += "Нажми на кнопку под списком, чтобы сразу добавить игру в отслеживание!"
+    await message.answer(text, parse_mode="HTML", reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons), disable_web_page_preview=True)
+
 @dp.callback_query(F.data.startswith("qadd:"))
 async def quick_add_from_top_callback(callback: CallbackQuery):
-_, game_title = callback.data.split(":", 1)
-user_id = callback.from_user.id
-conn = sqlite3.connect('games.db')
-cursor = conn.cursor()
-cursor.execute("SELECT COALESCE(region, 'by') FROM users WHERE user_id = ?", (user_id,))
-row = cursor.fetchone()
-(region,) = row if row else ("by",)
-conn.close()
-await callback.answer(f"Добавляю «{game_title}»...")
-_, current_price, clean_title, _, _, _, _ = await search_game(game_title, only_steam=False, region=region)
-if current_price is None:
-await callback.message.answer(f"Не удалось быстро добавить {game_title}. Попробуй через ➕ Добавить игру.")
-return
-target_price = round(current_price * 0.85, 2) if current_price > 0 else 0.0
-await process_add_game(callback.message, user_id, clean_title or game_title, target_price)
+    _, game_title = callback.data.split(":", 1)
+    user_id = callback.from_user.id
+
+    conn = sqlite3.connect('games.db')
+    cursor = conn.cursor()
+    cursor.execute("SELECT COALESCE(region, 'by') FROM users WHERE user_id = ?", (user_id,))
+    row = cursor.fetchone()
+    (region,) = row if row else ("by",)
+    conn.close()
+
+    await callback.answer(f"Добавляю «{game_title}»...")
+    _, current_price, clean_title, _, _, _, _ = await search_game(game_title, only_steam=False, region=region)
+    if current_price is None:
+        await callback.message.answer(f"Не удалось быстро добавить {game_title}. Попробуй через ➕ Добавить игру.")
+        return
+
+    target_price = round(current_price * 0.85, 2) if current_price > 0 else 0.0
+    await process_add_game(callback.message, user_id, clean_title or game_title, target_price)
+
 @dp.message(Command("free"))
 @dp.message(F.text == "🎁 Раздачи (0$)")
 async def free_games_cmd(message: Message):
-await message.answer("🔎 Проверяю актуальные бесплатные раздачи в магазинах...")
-freebies = await fetch_free_games()
-if not freebies:
-await message.answer("Сейчас нет активных раздач платных игр за 0$. Как только появится новая — я сразу пришлю уведомление!")
-return
-text = "🎁 Актуальные бесплатные раздачи (0$):\n\n"
-count = 0
-for item in freebies:
-if count >= 10:
-break
-count += 1
-text += (
-f"• {item.get('title')} (обычно {item.get('normal_price')}$)\n"
-f"  Магазин: {item.get('store')} — <a href='{item.get('url')}'>Забрать бесплатно\n\n"
-)
-await message.answer(text, parse_mode="HTML", disable_web_page_preview=True)
+    await message.answer("🔎 Проверяю актуальные бесплатные раздачи в магазинах...")
+    freebies = await fetch_free_games()
+    if not freebies:
+        await message.answer("Сейчас нет активных раздач платных игр за 0$. Как только появится новая — я сразу пришлю уведомление!")
+        return
+
+    text = "🎁 Актуальные бесплатные раздачи (0$):\n\n"
+    for item in freebies[:10]:
+        text += (
+            f"• {item.get('title')} (обычно {item.get('normal_price')}$)\n"
+            f"  Магазин: {item.get('store')} — <a href='{item.get('url')}'>Забрать бесплатно</a>\n\n"
+        )
+    await message.answer(text, parse_mode="HTML", disable_web_page_preview=True)
+
 @dp.message(Command("ref"))
 @dp.message(F.text == "👥 Пригласить друга")
 async def referral_cmd(message: Message):
-user_id = message.from_user.id
-bot_info = await bot.get_me()
-ref_link = f"t.me{bot_info.username}?start=ref_{user_id}"
-conn = sqlite3.connect('games.db')
-cursor = conn.cursor()
-cursor.execute("SELECT COUNT(*) FROM users WHERE referred_by = ?", (user_id,))
-(invited_count,) = cursor.fetchone()
-cursor.execute("SELECT COALESCE(bonus_slots, 0), is_premium FROM users WHERE user_id = ?", (user_id,))
-row = cursor.fetchone()
-bonus_slots, is_premium = row if row else (0, 0)
-conn.close()
-share_kb = InlineKeyboardMarkup(inline_keyboard=[
-[InlineKeyboardButton(
-text="📤 Отправить ссылку другу",
-switch_inline_query=f"\nЛови крутого бота, который отслеживает скидки в Steam и раздачи в Epic Games! 👇\n{ref_link}"
-)]
-])
-status_line = (
-"👑 Статус: Премиум активирован (безлимит слотов)"
-if is_premium
-else f"🎁 Бонусных слотов: +{bonus_slots} (доступно: {3 + bonus_slots} | до Премиума: {max(0, 5 - invited_count)} др.)"
-)
-text = (
-"👥 Приглашай друзей — получай слоты и Премиум!\n\n"
-"• За каждого друга: +1 слот навсегда\n"
-"• За 5 друзей: БЕСПЛАТНЫЙ ПРЕМИУМ НАВСЕГДА (безлимит игр)\n\n"
-f"👤 Приглашено друзей: {invited_count}\n"
-f"{status_line}\n\n"
-f"🔗 Твоя ссылка:\n{ref_link}"
-)
-await message.answer(text, parse_mode="HTML", reply_markup=share_kb)
+    user_id = message.from_user.id
+    bot_info = await bot.get_me()
+    ref_link = f"https://t.me/{bot_info.username}?start=ref_{user_id}"
+
+    conn = sqlite3.connect('games.db')
+    cursor = conn.cursor()
+    cursor.execute("SELECT COUNT(*) FROM users WHERE referred_by = ?", (user_id,))
+    (invited_count,) = cursor.fetchone()
+    cursor.execute("SELECT COALESCE(bonus_slots, 0), is_premium FROM users WHERE user_id = ?", (user_id,))
+    row = cursor.fetchone()
+    bonus_slots, is_premium = row if row else (0, 0)
+    conn.close()
+
+    share_kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(
+            text="📤 Отправить ссылку другу",
+            switch_inline_query=f"\nЛови крутого бота, который отслеживает скидки в Steam и раздачи в Epic Games! 👇\n{ref_link}"
+        )]
+    ])
+
+    status_line = (
+        "👑 Статус: Премиум активирован (безлимит слотов)" if is_premium
+        else f"🎁 Бонусных слотов: +{bonus_slots} (доступно: {3 + bonus_slots} | до Премиума: {max(0, 5 - invited_count)} др.)"
+    )
+
+    text = (
+        "👥 Приглашай друзей — получай слоты и Премиум!\n\n"
+        "• За каждого друга: +1 слот навсегда\n"
+        "• За 5 друзей: БЕСПЛАТНЫЙ ПРЕМИУМ НАВСЕГДА (безлимит игр)\n\n"
+        f"👤 Приглашено друзей: {invited_count}\n"
+        f"{status_line}\n\n"
+        f"🔗 Твоя ссылка:\n{ref_link}"
+    )
+    await message.answer(text, parse_mode="HTML", reply_markup=share_kb)
+
 @dp.message(Command("store"))
 @dp.message(F.text == "⚙️ Магазины")
 async def store_cmd(message: Message):
-user_id = message.from_user.id
-conn = sqlite3.connect('games.db')
-cursor = conn.cursor()
-cursor.execute("INSERT OR IGNORE INTO users (user_id) VALUES (?)", (user_id,))
-cursor.execute("SELECT only_steam, COALESCE(region, 'by') FROM users WHERE user_id = ?", (user_id,))
-only_steam, region = cursor.fetchone()
-conn.commit()
-conn.close()
-reg_name = REGIONS.get(region, REGIONS.get("by")).get("name")
-mode_text = "только в Steam" if only_steam else "во всех магазинах (Steam, Epic, GOG и др.)"
-await message.answer(
-f"⚙️ Настройки поиска:\n"
-f"• Источники: {mode_text}\n"
-f"• Регион Steam: {reg_name}\n\n"
-"Нажми кнопки ниже, чтобы изменить параметры:",
-parse_mode="HTML",
-reply_markup=get_settings_keyboard(only_steam, region)
-)
+    user_id = message.from_user.id
+    conn = sqlite3.connect('games.db')
+    cursor = conn.cursor()
+    cursor.execute("INSERT OR IGNORE INTO users (user_id) VALUES (?)", (user_id,))
+    cursor.execute("SELECT only_steam, COALESCE(region, 'by') FROM users WHERE user_id = ?", (user_id,))
+    only_steam, region = cursor.fetchone()
+    conn.commit()
+    conn.close()
+
+    reg_name = REGIONS.get(region, REGIONS.get("by")).get("name")
+    mode_text = "только в Steam" if only_steam else "во всех магазинах (Steam, Epic, GOG и др.)"
+    
+    await message.answer(
+        f"⚙️ Настройки поиска:\n"
+        f"• Источники: {mode_text}\n"
+        f"• Регион Steam: {reg_name}\n\n"
+        "Нажми кнопки ниже, чтобы изменить параметры:",
+        parse_mode="HTML",
+        reply_markup=get_settings_keyboard(only_steam, region)
+    )
+
 @dp.callback_query(F.data == "toggle_store")
 async def toggle_store_callback(callback: CallbackQuery):
-user_id = callback.from_user.id
-conn = sqlite3.connect('games.db')
-cursor = conn.cursor()
-cursor.execute("INSERT OR IGNORE INTO users (user_id) VALUES (?)", (user_id,))
-cursor.execute("SELECT only_steam, COALESCE(region, 'by') FROM users WHERE user_id = ?", (user_id,))
-current_mode, region = cursor.fetchone()
-new_mode = 0 if current_mode else 1
-cursor.execute("UPDATE users SET only_steam = ? WHERE user_id = ?", (new_mode, user_id))
-conn.commit()
-conn.close()
-status = "Теперь ищу ТОЛЬКО в Steam 🎮" if new_mode else "Теперь ищу ВО ВСЕХ магазинах 🌐"
-await callback.answer(status, show_alert=False)
-await callback.message.edit_reply_markup(reply_markup=get_settings_keyboard(new_mode, region))
+    user_id = callback.from_user.id
+    conn = sqlite3.connect('games.db')
+    cursor = conn.cursor()
+    cursor.execute("INSERT OR IGNORE INTO users (user_id) VALUES (?)", (user_id,))
+    cursor.execute("SELECT only_steam, COALESCE(region, 'by') FROM users WHERE user_id = ?", (user_id,))
+    current_mode, region = cursor.fetchone()
+    new_mode = 0 if current_mode else 1
+    cursor.execute("UPDATE users SET only_steam = ? WHERE user_id = ?", (new_mode, user_id))
+    conn.commit()
+    conn.close()
+
+    status = "Теперь ищу ТОЛЬКО в Steam 🎮" if new_mode else "Теперь ищу ВО ВСЕХ магазинах 🌐"
+    await callback.answer(status, show_alert=False)
+    await callback.message.edit_reply_markup(reply_markup=get_settings_keyboard(new_mode, region))
+
 @dp.callback_query(F.data == "cycle_region")
 async def cycle_region_callback(callback: CallbackQuery):
-user_id = callback.from_user.id
-conn = sqlite3.connect('games.db')
-cursor = conn.cursor()
-cursor.execute("INSERT OR IGNORE INTO users (user_id) VALUES (?)", (user_id,))
-cursor.execute("SELECT only_steam, COALESCE(region, 'by') FROM users WHERE user_id = ?", (user_id,))
-only_steam, current_region = cursor.fetchone()
-next_map = {"by": "ru", "ru": "kz", "kz": "by"}
-new_region = next_map.get(current_region, "by")
-cursor.execute("UPDATE users SET region = ? WHERE user_id = ?", (new_region, user_id))
-conn.commit()
-conn.close()
-reg_name = REGIONS.get(new_region, REGIONS.get("by")).get("name")
-await callback.answer(f"Выбран регион: {reg_name}", show_alert=False)
-await callback.message.edit_reply_markup(reply_markup=get_settings_keyboard(only_steam, new_region))
+    user_id = callback.from_user.id
+    conn = sqlite3.connect('games.db')
+    cursor = conn.cursor()
+    cursor.execute("INSERT OR IGNORE INTO users (user_id) VALUES (?)", (user_id,))
+    cursor.execute("SELECT only_steam, COALESCE(region, 'by') FROM users WHERE user_id = ?", (user_id,))
+    only_steam, current_region = cursor.fetchone()
+    
+    next_map = {"by": "ru", "ru": "kz", "kz": "by"}
+    new_region = next_map.get(current_region, "by")
+    cursor.execute("UPDATE users SET region = ? WHERE user_id = ?", (new_region, user_id))
+    conn.commit()
+    conn.close()
+
+    reg_name = REGIONS.get(new_region, REGIONS.get("by")).get("name")
+    await callback.answer(f"Выбран регион: {reg_name}", show_alert=False)
+    await callback.message.edit_reply_markup(reply_markup=get_settings_keyboard(only_steam, new_region))
+
 @dp.message(Command("buy"))
 async def buy_premium(message: Message):
-prices = [LabeledPrice(label="Premium доступ", amount=100)]
-await bot.send_invoice(
-chat_id=message.chat.id,
-title="Премиум-доступ",
-description="Безлимитное добавление игр и полный импорт вишлиста Steam",
-payload="premium_100",
-provider_token="",
-currency="XTR",
-prices=prices
-)
+    prices = [LabeledPrice(label="Premium доступ", amount=100)]
+    await bot.send_invoice(
+        chat_id=message.chat.id, title="Премиум-доступ",
+        description="Безлимитное добавление игр и полный импорт вишлиста Steam",
+        payload="premium_100", provider_token="", currency="XTR", prices=prices
+    )
+
 @dp.pre_checkout_query()
 async def process_pre_checkout_query(pre_checkout_query: PreCheckoutQuery):
-await bot.answer_pre_checkout_query(pre_checkout_query.id, ok=True)
+    await bot.answer_pre_checkout_query(pre_checkout_query.id, ok=True)
+
 @dp.message(F.successful_payment)
 async def process_successful_payment(message: Message):
-conn = sqlite3.connect('games.db')
-cursor = conn.cursor()
-cursor.execute("INSERT OR IGNORE INTO users (user_id) VALUES (?)", (message.from_user.id,))
-cursor.execute("UPDATE users SET is_premium = 1 WHERE user_id = ?", (message.from_user.id,))
-conn.commit()
-conn.close()
-await message.answer("🎉 Оплата прошла успешно!\nТеперь у тебя Премиум-доступ. Все лимиты сняты!", parse_mode="HTML")
+    conn = sqlite3.connect('games.db')
+    cursor = conn.cursor()
+    cursor.execute("INSERT OR IGNORE INTO users (user_id) VALUES (?)", (message.from_user.id,))
+    cursor.execute("UPDATE users SET is_premium = 1 WHERE user_id = ?", (message.from_user.id,))
+    conn.commit()
+    conn.close()
+    await message.answer("🎉 Оплата прошла успешно!\nТеперь у тебя Премиум-доступ. Все лимиты сняты!", parse_mode="HTML")
+
 async def check_prices():
-print("Проверяю цены и бесплатные раздачи...")
-conn = sqlite3.connect('games.db')
-cursor = conn.cursor()
-freebies = await fetch_free_games()
-if freebies:
-cursor.execute("SELECT user_id FROM users")
-all_users = [uid for (uid,) in cursor.fetchall()]
-for item in freebies:
-deal_id = item.get("deal_id")
-cursor.execute("SELECT deal_id FROM sent_freebies WHERE deal_id = ?", (deal_id,))
-if not cursor.fetchone():
-cursor.execute("INSERT INTO sent_freebies (deal_id) VALUES (?)", (deal_id,))
-msg_text = (
-f"🎁 ХАЛЯВА! Новая бесплатная раздача!\n\n"
-f"Игра: {item.get('title')} (обычно {item.get('normal_price')}$)\n"
-f"Магазин: {item.get('store')}\n"
-f"👉 <a href='{item.get('url')}'>Забрать за 0$"
-)
-for uid in all_users:
-try:
-await bot.send_message(uid, msg_text, parse_mode="HTML", disable_web_page_preview=True)
-except Exception:
-pass
-cursor.execute('''SELECT t.rowid, t.user_id, t.game_id, t.game_name, t.target_price, t.current_price, t.steam_app_id,
-COALESCE(u.only_steam, 0), COALESCE(u.region, 'by')
-FROM tracked_games t
-LEFT JOIN users u ON t.user_id = u.user_id''')
-games = cursor.fetchall()
-async with aiohttp.ClientSession(headers=HEADERS) as session:
-for rowid, user_id, game_id, game_name, target_price, last_price, steam_app_id, only_steam, region in games:
-try:
-candidates = []
-if str(game_id).startswith("steam_"):
-steam_price, _ = await get_steam_region_price(session, steam_app_id, region)
-if steam_price is not None:
-steam_link = f"steampowered.com{steam_app_id}/"
-candidates.append((steam_price, "Steam", steam_link))
-else:
-url = "cheapshark.com"
-params = {"id": game_id}
-async with session.get(url, params=params, timeout=8) as response:
-if response.status == 200:
-data = await response.json()
-deals = data.get("deals", [])
-if not steam_app_id:
-steam_app_id = data.get("info", {}).get("steamAppID")
-steam_price, _ = await get_steam_region_price(session, steam_app_id, region)
-steam_link = f"steampowered.com{steam_app_id}/" if steam_app_id else ""
-if region in ("ru", "kz"):
-if steam_price is not None:
-candidates.append((steam_price, "Steam", steam_link))
-else:
-if steam_price is not None:
-candidates.append((steam_price, "Steam", steam_link))
-if not only_steam:
-for d in deals:
-store_id = str(d.get("storeID", ""))
-if store_id == "1" and steam_price is not None:
-continue
-price = float(d.get("price", 999))
-store_name = STORES.get(store_id, "онлайн-магазине")
-link = f"cheapshark.com{d.get('dealID')}"
-candidates.append((price, store_name, link))
-elif steam_price is None:
-for d in deals:
-if str(d.get("storeID")) == "1":
-link = f"cheapshark.com{d.get('dealID')}"
-candidates.append((float(d.get("price", 999)), "Steam", link))
-if candidates:
-new_price, store_name, buy_link = min(candidates, key=lambda x: x)
-cursor.execute(
-"UPDATE tracked_games SET current_price = ?, buy_url = ? WHERE rowid = ?",
-(new_price, buy_link, rowid)
-)
-if new_price <= target_price and new_price < last_price:
-new_fmt = format_price(new_price, region)
-targ_fmt = format_price(target_price, region)
-share_kb = InlineKeyboardMarkup(inline_keyboard=[
-[InlineKeyboardButton(
-text="📢 Позвать друга в кооп",
-switch_inline_query=f"\nСмотри, на {game_name} сейчас скидка — стоит всего {new_fmt} в {store_name}!"
-)]
-])
-caption = (
-f"🔥 СКИДКА!\n"
-f"Игра: {game_name}\n"
-f"Магазин: {store_name}\n"
-f"Цена упала до: {new_fmt} (твоя цель: {targ_fmt})\n"
-f"👉 Забрать по скидке"
-)
-await send_game_card(user_id, steam_app_id, caption, reply_markup=share_kb)
-except Exception as e:
-print(f"Ошибка при проверке {game_name}: {e}")
-conn.commit()
-conn.close()
+    print("Проверяю цены и бесплатные раздачи...")
+    conn = sqlite3.connect('games.db')
+    cursor = conn.cursor()
+
+    freebies = await fetch_free_games()
+    if freebies:
+        cursor.execute("SELECT user_id FROM users")
+        all_users = [uid for (uid,) in cursor.fetchall()]
+        for item in freebies:
+            deal_id = item.get("deal_id")
+            cursor.execute("SELECT deal_id FROM sent_freebies WHERE deal_id = ?", (deal_id,))
+            if not cursor.fetchone():
+                cursor.execute("INSERT INTO sent_freebies (deal_id) VALUES (?)", (deal_id,))
+                msg_text = (
+                    f"🎁 ХАЛЯВА! Новая бесплатная раздача!\n\n"
+                    f"Игра: {item.get('title')} (обычно {item.get('normal_price')}$)\n"
+                    f"Магазин: {item.get('store')}\n"
+                    f"👉 <a href='{item.get('url')}'>Забрать за 0$</a>"
+                )
+                for uid in all_users:
+                    try:
+                        await bot.send_message(uid, msg_text, parse_mode="HTML", disable_web_page_preview=True)
+                    except Exception:
+                        pass
+
+    cursor.execute('''SELECT t.rowid, t.user_id, t.game_id, t.game_name, t.target_price, t.current_price, t.steam_app_id,
+                      COALESCE(u.only_steam, 0), COALESCE(u.region, 'by')
+                      FROM tracked_games t LEFT JOIN users u ON t.user_id = u.user_id''')
+    games = cursor.fetchall()
+
+    async with aiohttp.ClientSession(headers=HEADERS) as session:
+        for rowid, user_id, game_id, game_name, target_price, last_price, steam_app_id, only_steam, region in games:
+            try:
+                candidates = []
+                if str(game_id).startswith("steam_"):
+                    steam_price, _ = await get_steam_region_price(session, steam_app_id, region)
+                    if steam_price is not None:
+                        candidates.append((steam_price, "Steam", f"https://store.steampowered.com/app/{steam_app_id}/"))
+                else:
+                    url = "https://www.cheapshark.com/api/1.0/games"
+                    params = {"id": game_id}
+                    async with session.get(url, params=params, timeout=8) as response:
+                        if response.status == 200:
+                            data = await response.json()
+                            deals = data.get("deals", [])
+                            if not steam_app_id:
+                                steam_app_id = data.get("info", {}).get("steamAppID")
+                            
+                            steam_price, _ = await get_steam_region_price(session, steam_app_id, region)
+                            steam_link = f"https://store.steampowered.com/app/{steam_app_id}/" if steam_app_id else ""
+                            
+                            if region in ("ru", "kz"):
+                                if steam_price is not None:
+                                    candidates.append((steam_price, "Steam", steam_link))
+                            else:
+                                if steam_price is not None:
+                                    candidates.append((steam_price, "Steam", steam_link))
+                                
+                                if not only_steam:
+                                    for d in deals:
+                                        store_id = str(d.get("storeID", ""))
+                                        if store_id == "1" and steam_price is not None:
+                                            continue
+                                        price = float(d.get("price", 999))
+                                        store_name = STORES.get(store_id, "онлайн-магазине")
+                                        link = f"https://www.cheapshark.com/redirect?dealID={d.get('dealID')}"
+                                        candidates.append((price, store_name, link))
+                                elif steam_price is None:
+                                    for d in deals:
+                                        if str(d.get("storeID")) == "1":
+                                            link = f"https://www.cheapshark.com/redirect?dealID={d.get('dealID')}"
+                                            candidates.append((float(d.get("price", 999)), "Steam", link))
+
+                if candidates:
+                    new_price, store_name, buy_link = min(candidates, key=lambda x: x[0])
+                    cursor.execute("UPDATE tracked_games SET current_price = ?, buy_url = ? WHERE rowid = ?", (new_price, buy_link, rowid))
+                    
+                    if new_price <= target_price and new_price < last_price:
+                        new_fmt = format_price(new_price, region)
+                        targ_fmt = format_price(target_price, region)
+                        
+                        share_kb = InlineKeyboardMarkup(inline_keyboard=[
+                            [InlineKeyboardButton(
+                                text="📢 Позвать друга в кооп",
+                                switch_inline_query=f"\nСмотри, на {game_name} сейчас скидка — стоит всего {new_fmt} в {store_name}!"
+                            )]
+                        ])
+                        
+                        caption = (
+                            f"🔥 СКИДКА!\n"
+                            f"Игра: {game_name}\n"
+                            f"Магазин: {store_name}\n"
+                            f"Цена упала до: {new_fmt} (твоя цель: {targ_fmt})\n"
+                            f"👉 Забрать по скидке"
+                        )
+                        await send_game_card(user_id, steam_app_id, caption, reply_markup=share_kb)
+            except Exception as e:
+                print(f"Ошибка при проверке {game_name}: {e}")
+
+    conn.commit()
+    conn.close()
+
 async def main():
-init_db()
-await start_web_server()
-scheduler = AsyncIOScheduler()
-scheduler.add_job(check_prices, 'interval', seconds=7200)
-scheduler.start()
-print("Бот запущен и работает!")
-await dp.start_polling(bot)
-if name == "main":
-asyncio.run(main())
+    init_db()
+    await start_web_server()
+    scheduler = AsyncIOScheduler()
+    scheduler.add_job(check_prices, 'interval', seconds=7200)
+    scheduler.start()
+    print("Бот запущен и работает!")
+    await dp.start_polling(bot)
+
+if __name__ == "__main__":
+    asyncio.run(main())
