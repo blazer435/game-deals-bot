@@ -390,35 +390,91 @@ async def fetch_top_deals(region: str = "by"):
         return cached[1]
     async with new_session() as session:
         data = await get_json(session, f"{CHEAPSHARK}/deals", {
-            "storeID": "1", "onSale": 1, "sortBy": "Deal Rating", "steamRating": 80, "pageSize": 60})
+            "storeID": "1", "onSale": 1, "sortBy": "DealRating", "steamRating": 80, "pageSize": 60
+        })
         if not isinstance(data, list):
-            return cached[1] if cached else []
+            log.warning("CheapShark /deals returned %s", type(data).__name__)
+            data = []
+
         apps, seen = [], set()
         for d in data:
             aid = str(d.get("steamAppID") or "")
             if aid and aid not in seen:
                 seen.add(aid)
                 apps.append((aid, d))
-            if len(apps) >= 20:
+            if len(apps) >= 15:
                 break
-        sem = asyncio.Semaphore(5)
+
+        sem = asyncio.Semaphore(2)
 
         async def one(aid, d):
             async with sem:
                 det = await get_steam_details(session, aid, region)
-            if not det or det["final"] is None or det["discount"] < 30 or det["final"] <= 0:
-                return None
             try:
                 rating = int(d.get("steamRatingPercent") or 0)
-            except ValueError:
+            except (TypeError, ValueError):
                 rating = 0
-            return {"title": det["name"] or d.get("title", ""), "final": det["final"], "initial": det["initial"],
-                    "discount": det["discount"], "app_id": aid, "url": steam_link(aid), "rating": rating}
+
+            if det and det["final"] is not None:
+                if det["discount"] < 30 or det["final"] <= 0:
+                    return None
+                return {
+                    "title": det["name"] or d.get("title", ""),
+                    "final": det["final"],
+                    "initial": det["initial"],
+                    "discount": det["discount"],
+                    "app_id": aid,
+                    "url": steam_link(aid),
+                    "rating": rating,
+                }
+
+            # Фолбэк для региона СНГ ($), если Steam appdetails не ответил (429 / таймаут)
+            if region == "by":
+                try:
+                    final = float(d.get("salePrice") or 0)
+                    initial = float(d.get("normalPrice") or 0)
+                    disc = int(round(float(d.get("savings") or 0)))
+                except (TypeError, ValueError):
+                    return None
+                if final > 0 and disc >= 30:
+                    return {
+                        "title": d.get("title", ""),
+                        "final": final,
+                        "initial": initial,
+                        "discount": disc,
+                        "app_id": aid,
+                        "url": steam_link(aid),
+                        "rating": rating,
+                    }
+            return None
 
         results = [r for r in await asyncio.gather(*(one(a, d) for a, d in apps)) if r]
+
+        # Запасной источник: витрина скидок Steam напрямую, если CheapShark ничего не вернул
+        if not results:
+            cc = region if region in ("ru", "kz") else "us"
+            feat = await get_json(session, "https://store.steampowered.com/api/featuredcategories",
+                                  {"cc": cc, "l": "russian"})
+            for it in ((feat or {}).get("specials") or {}).get("items") or []:
+                disc = int(it.get("discount_percent") or 0)
+                final = round((it.get("final_price") or 0) / 100.0, 2)
+                initial = round((it.get("original_price") or 0) / 100.0, 2)
+                aid = str(it.get("id") or "")
+                if aid and disc >= 30 and final > 0:
+                    results.append({
+                        "title": it.get("name", ""),
+                        "final": final,
+                        "initial": initial,
+                        "discount": disc,
+                        "app_id": aid,
+                        "url": steam_link(aid),
+                        "rating": 0,
+                    })
+
     strong = [r for r in results if r["discount"] >= 50]
     chosen = sorted(strong if len(strong) >= 4 else results, key=lambda x: (-x["discount"], -x["rating"]))[:8]
-    _TOP_CACHE[region] = (time.time(), chosen)
+    if chosen:
+        _TOP_CACHE[region] = (time.time(), chosen)
     return chosen
 
 
