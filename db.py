@@ -90,7 +90,7 @@ def init_db():
             '''CREATE TABLE IF NOT EXISTS users (
                 user_id BIGINT PRIMARY KEY, is_premium INTEGER DEFAULT 0, total_added INTEGER DEFAULT 0,
                 only_steam INTEGER DEFAULT 0, bonus_slots INTEGER DEFAULT 0, referred_by BIGINT,
-                region TEXT DEFAULT 'by', premium_until DOUBLE PRECISION DEFAULT 0,
+                region TEXT DEFAULT 'kz', premium_until DOUBLE PRECISION DEFAULT 0,
                 pro_until DOUBLE PRECISION DEFAULT 0, notify_free INTEGER DEFAULT 1,
                 notify_digest INTEGER DEFAULT 1, notify_sales INTEGER DEFAULT 1,
                 lang TEXT DEFAULT 'ru', trial_used INTEGER DEFAULT 0, steam_profile TEXT
@@ -143,7 +143,7 @@ def init_db():
         "ALTER TABLE users ADD COLUMN only_steam INTEGER DEFAULT 0",
         "ALTER TABLE users ADD COLUMN bonus_slots INTEGER DEFAULT 0",
         "ALTER TABLE users ADD COLUMN referred_by INTEGER",
-        "ALTER TABLE users ADD COLUMN region TEXT DEFAULT 'by'",
+        "ALTER TABLE users ADD COLUMN region TEXT DEFAULT 'kz'",
         "ALTER TABLE users ADD COLUMN premium_until REAL DEFAULT 0",
         "ALTER TABLE users ADD COLUMN pro_until REAL DEFAULT 0",
         "ALTER TABLE users ADD COLUMN notify_free INTEGER DEFAULT 1",
