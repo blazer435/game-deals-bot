@@ -265,6 +265,15 @@ STRINGS = {
         "support_fail": "Не удалось отправить сообщение. Попробуй позже.",
         "support_reply_head": "💬 <b>Ответ от поддержки:</b>",
         "support_reply_btn": "↩️ Ответить поддержке",
+                "cmd_terms": "Условия сервиса и дисклеймер",
+        "terms_text": (
+            "ℹ️ <b>О сервисе и условия использования</b>\n\n"
+            "• <b>Не является магазином:</b> бот лишь отслеживает открытые цены в Steam, Epic Games, GOG и других площадках. Покупка происходит напрямую на сайтах магазинов.\n"
+            "• <b>Актуальность цен:</b> цены, региональная доступность и наличие скидок могут меняться магазинами в любой момент без предупреждения.\n"
+            "• <b>Партнёрские ссылки:</b> часть ссылок может содержать партнёрские метки — это помогает развивать проект и не влияет на цену для вас.\n"
+            "• <b>Подписки и Stars:</b> доступ к функциям Premium/Pro предоставляется в цифровом виде. По вопросам платежей обращайтесь в /paysupport."
+        ),
+        "prem_disclaimer": "\n\n<i>Оплачивая тариф, вы соглашаетесь с условиями сервиса (/terms). Бот не продаёт игры, а отслеживает цены.</i>",
     },
 
     "en": {
@@ -514,6 +523,15 @@ STRINGS = {
         "support_fail": "Failed to send message. Please try again later.",
         "support_reply_head": "💬 <b>Support Reply:</b>",
         "support_reply_btn": "↩️ Reply to Support",
+                "cmd_terms": "Terms of service & disclaimer",
+        "terms_text": (
+            "ℹ️ <b>About & Terms of Service</b>\n\n"
+            "• <b>Not a store:</b> this bot only tracks public prices across Steam, Epic Games, GOG, and other platforms. Purchases are made directly on store websites.\n"
+            "• <b>Price accuracy:</b> prices, regional availability, and discounts may change at any time without notice.\n"
+            "• <b>Affiliate links:</b> some links may contain affiliate tags that support development at no extra cost to you.\n"
+            "• <b>Subscriptions & Stars:</b> Premium/Pro features are digital goods. For payment support, use /paysupport."
+        ),
+        "prem_disclaimer": "\n\n<i>By purchasing a plan, you agree to our Terms of Service (/terms). The bot tracks prices and does not sell games directly.</i>",
     },
 }
 
