@@ -461,6 +461,12 @@ async def paysupport_cmd(message: Message, state: FSMContext):
     await _support_prompt(message, state, user_ctx(message)[0], pay=True)
 
 
+@dp.message(Command("terms"))
+async def terms_cmd(message: Message):
+    lang, _ = user_ctx(message)
+    await message.answer(t(lang, "terms_text"), parse_mode="HTML")
+
+
 @dp.callback_query(F.data == "support_start")
 async def support_start_cb(callback: CallbackQuery, state: FSMContext):
     await callback.answer()
