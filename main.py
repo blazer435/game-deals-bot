@@ -1092,7 +1092,7 @@ async def regions_cmd(message: Message, command: CommandObject):
     if not command.args:
         await message.answer(t(lang, "reg_usage"), parse_mode="HTML")
         return
-    found = await svc.find_steam_app(command.args, region)
+    found = await svc.find_steam_app(command.args, "kz")
     if not found:
         await message.answer(t(lang, "reg_notfound"))
         return
