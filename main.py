@@ -1289,6 +1289,7 @@ async def premium_cmd(message: Message):
     text = t(lang, "prem_text", status=status, used=used, slots="∞" if tier != "free" else max_slots(u), free_slots=FREE_SLOTS,
              free_h=FREE_CHECK_SECONDS // 3600, prem=PLANS["premium"]["stars"], pro=PLANS["pro_30"]["stars"],
              mins=PRO_CHECK_SECONDS // 60, pct=int(SMART_DROP * 100))
+    text += t(lang, "prem_disclaimer")
     await message.answer(text, parse_mode="HTML", reply_markup=plans_kb(lang, ref_eligible(uid), await get_sub_link()))
 
 
@@ -1474,7 +1475,7 @@ async def main():
 
     for lang, code in (("ru", None), ("en", "en")):
         cmds = [BotCommand(command=c, description=t(lang, "cmd_" + c)) for c in
-                ("start", "add", "list", "top", "free", "regions", "premium", "ref", "support")]
+                ("start", "add", "list", "top", "free", "regions", "premium", "ref", "support", "terms")]
         await bot.set_my_commands(cmds, language_code=code)
 
     sch = AsyncIOScheduler(timezone="UTC")
