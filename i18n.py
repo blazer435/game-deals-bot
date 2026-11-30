@@ -273,7 +273,7 @@ STRINGS = {
             "• <b>Партнёрские ссылки:</b> часть ссылок может содержать партнёрские метки — это помогает развивать проект и не влияет на цену для вас.\n"
             "• <b>Подписки и Stars:</b> доступ к функциям Premium/Pro предоставляется в цифровом виде. По вопросам платежей обращайтесь в /paysupport."
         ),
-        "prem_disclaimer": "\n\n<i>Оплачивая тариф, вы соглашаетесь с условиями сервиса (/terms). Бот не продаёт игры, а отслеживает цены.</i>",
+               "prem_disclaimer": "\n\n💡 <i>Если при покупке Stars в приложении возникает ошибка оплаты — пополните баланс звёзд через официального бота @PremiumBot или веб-версию Telegram.</i>\n\n<i>Оплачивая тариф, вы соглашаетесь с условиями сервиса (/terms). Бот не продаёт игры, а отслеживает цены.</i>",
     },
 
     "en": {
@@ -531,7 +531,7 @@ STRINGS = {
             "• <b>Affiliate links:</b> some links may contain affiliate tags that support development at no extra cost to you.\n"
             "• <b>Subscriptions & Stars:</b> Premium/Pro features are digital goods. For payment support, use /paysupport."
         ),
-        "prem_disclaimer": "\n\n<i>By purchasing a plan, you agree to our Terms of Service (/terms). The bot tracks prices and does not sell games directly.</i>",
+               "prem_disclaimer": "\n\n💡 <i>If you get an app store payment error when buying Stars, top up your balance via the official @PremiumBot or Telegram Web.</i>\n\n<i>By purchasing a plan, you agree to our Terms of Service (/terms). The bot tracks prices and does not sell games directly.</i>",
     },
 }
 
