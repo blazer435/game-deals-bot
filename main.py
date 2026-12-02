@@ -1379,6 +1379,21 @@ async def admin_broadcast(message: Message, command: CommandObject):
     await message.answer(f"✅ Доставлено: {sent}/{len(rows)}")
 
 
+@dp.message(Command("post_top"))
+async def cmd_post_top(message: types.Message):
+    if message.from_user.id not in ADMIN_IDS:
+        return
+    if not CHANNEL_ID:
+        await message.answer("⚠️ Переменная CHANNEL_ID не задана в настройках Render (Environment)!")
+        return
+    await message.answer("⏳ Публикую топ скидок в канал...")
+    try:
+        await post_daily_top()
+        await message.answer(f"✅ Готово! Пост отправлен в {CHANNEL_ID}")
+    except Exception as e:
+        await message.answer(f"❌ Ошибка при отправке в канал: {e}")
+
+
 @dp.message(Command("sponsor"), F.from_user.id.in_(ADMIN_IDS))
 async def admin_sponsor(message: Message, command: CommandObject):
     """Рекламная строка в рассылках раздач и сводках (только для Free; Premium/Pro без рекламы)."""
