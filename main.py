@@ -1384,14 +1384,25 @@ async def cmd_post_top(message: Message):
     if message.from_user.id not in ADMIN_IDS:
         return
     if not CHANNEL_ID:
-        await message.answer("⚠️ Переменная CHANNEL_ID не задана в настройках Render (Environment)!")
+        await message.answer("⚠️ Переменная CHANNEL_ID не задана в настройках Render!")
         return
     await message.answer("⏳ Публикую топ скидок в канал...")
     try:
-        await post_daily_top()
-        await message.answer(f"✅ Готово! Пост отправлен в {CHANNEL_ID}")
+        deals = await fetch_top_deals(limit=6)
+        if not deals:
+            await message.answer("⚠️ Не удалось загрузить скидки, попробуй через 10 секунд.")
+            return
+        lines = ["🔥 <b>Топ скидок в Steam прямо сейчас:</b>\n"]
+        for d in deals:
+            lines.append(
+                f"• <b>{d['title']}</b> (<b>-{d['discount']}%</b>)\n"
+                f"  <code>{d['sale_price']}</code> вместо <s>{d['normal_price']}</s>\n"
+            )
+        lines.append("👇 <b>Отслеживать скидки и импортировать вишлист Steam:</b>\n@LoviSkidkuNowBot")
+        await bot.send_message(CHANNEL_ID, "\n".join(lines), parse_mode="HTML", disable_web_page_preview=True)
+        await message.answer(f"✅ Готово! Пост опубликован в {CHANNEL_ID}")
     except Exception as e:
-        await message.answer(f"❌ Ошибка при отправке в канал: {e}")
+        await message.answer(f"❌ Ошибка: {e}")
 
 
 @dp.message(Command("sponsor"), F.from_user.id.in_(ADMIN_IDS))
