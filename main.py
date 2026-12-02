@@ -980,7 +980,17 @@ async def channel_top_deals():
     try:
         deals = await svc.fetch_top_deals("by")
         if deals:
-            await post_channel(top_text(CHANNEL_LANG, "by", deals) + f"\n🤖 @{BOT_USERNAME}")
+            top = deals[0]
+            photo = None
+            if top.get("app_id"):
+                photo = await svc.render_card(
+                    top["app_id"],
+                    format_price(top["final"], "by"),
+                    format_price(top["initial"], "by"),
+                    top["discount"],
+                    "Steam",
+                ) or steam_header_url(top["app_id"])
+            await post_channel(top_text(CHANNEL_LANG, "by", deals) + f"\n🤖 @{BOT_USERNAME}", photo=photo)
     except Exception as e:
         log.exception("channel_top_deals error")
         await alert_admins(f"channel_top_deals: {e}")
