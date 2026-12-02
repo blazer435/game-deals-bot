@@ -1380,7 +1380,7 @@ async def admin_broadcast(message: Message, command: CommandObject):
 
 
 @dp.message(Command("post_top"))
-async def cmd_post_top(message: types.Message):
+async def cmd_post_top(message: Message):
     if message.from_user.id not in ADMIN_IDS:
         return
     if not CHANNEL_ID:
