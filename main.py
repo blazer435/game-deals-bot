@@ -1376,10 +1376,10 @@ async def admin_broadcast(message: Message, command: CommandObject):
     for r in rows:
         sent += 1 if await safe_send(r["id"], command.args) else 0
         await asyncio.sleep(0.05)
-    await message.answer(f"✅ Доставлено: {sent}/{len(rows)}")
+    await message.answer(f"✅ Доставлено: {sent}/{len(
+      
 
-
-@dp.message(Command("post_top"))
+      @dp.message(Command("post_top"))
 async def cmd_post_top(message: Message):
     if message.from_user.id not in ADMIN_IDS:
         return
@@ -1388,17 +1388,22 @@ async def cmd_post_top(message: Message):
         return
     await message.answer("⏳ Публикую топ скидок в канал...")
     try:
-        deals = await fetch_top_deals(limit=6)
+        url = "https://cheapshark.com"
+        async with aiohttp.ClientSession() as session:
+            async with session.get(url, timeout=15) as resp:
+                data = await resp.json()
+        deals = [d for d in data if float(d.get("savings", 0)) >= 50][:6]
         if not deals:
             await message.answer("⚠️ Не удалось загрузить скидки, попробуй через 10 секунд.")
             return
         lines = ["🔥 <b>Топ скидок в Steam прямо сейчас:</b>\n"]
         for d in deals:
+            savings = int(round(float(d["savings"])))
             lines.append(
-                f"• <b>{d['title']}</b> (<b>-{d['discount']}%</b>)\n"
-                f"  <code>{d['sale_price']}</code> вместо <s>{d['normal_price']}</s>\n"
+                f"• <b>{d['title']}</b> (<b>-{savings}%</b>)\n"
+                f"  <code>${d['salePrice']}</code> вместо <s>${d['normalPrice']}</s>\n"
             )
-        lines.append("👇 <b>Отслеживать скидки и импортировать вишлист Steam:</b>\n@LoviSkidkuNowBot")
+        lines.append("👇 <b>Проверить цены в ₽ / ₸ и подписаться на скидки:</b>\n@LoviSkidkuNowBot")
         await bot.send_message(CHANNEL_ID, "\n".join(lines), parse_mode="HTML", disable_web_page_preview=True)
         await message.answer(f"✅ Готово! Пост опубликован в {CHANNEL_ID}")
     except Exception as e:
