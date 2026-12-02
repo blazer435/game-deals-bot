@@ -2,6 +2,7 @@
 import asyncio
 import io
 import logging
+import random
 import re
 import time
 import difflib
@@ -402,7 +403,7 @@ async def fetch_top_deals(region: str = "by"):
             if aid and aid not in seen:
                 seen.add(aid)
                 apps.append((aid, d))
-            if len(apps) >= 15:
+            if len(apps) >= 35:
                 break
 
         sem = asyncio.Semaphore(2)
@@ -472,7 +473,8 @@ async def fetch_top_deals(region: str = "by"):
                     })
 
     strong = [r for r in results if r["discount"] >= 50]
-    chosen = sorted(strong if len(strong) >= 4 else results, key=lambda x: (-x["discount"], -x["rating"]))[:8]
+    pool = strong if len(strong) >= 8 else results
+    chosen = random.sample(pool, min(8, len(pool))) if pool else []
     if chosen:
         _TOP_CACHE[region] = (time.time(), chosen)
     return chosen
