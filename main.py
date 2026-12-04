@@ -1,11 +1,11 @@
-"""Лови Скидку — Telegram-бот слежения за ценами на игры.
-Запуск: python bot.py   (переменные окружения см. .env.example и README.md)"""
+"""Лови Скидку — Telegram-бот слежения за ценами на игры."""
 import asyncio
 import html
 import logging
 import os
 import re
 import time
+import uuid
 from datetime import datetime, timezone
 from urllib.parse import quote
 
@@ -23,12 +23,13 @@ from aiogram.types import (BotCommand, BufferedInputFile, CallbackQuery, ErrorEv
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
 import services as svc
-from config import (ADMIN_IDS, BOT_TOKEN, CHANNEL_ID, CHANNEL_LANG, FREE_CHECK_SECONDS, FREE_SLOTS, PLANS, PRO_CHECK_SECONDS,
-                    REF_FRIENDS_FOR_PREMIUM, REF_PREMIUM_DAYS, REGIONS, SENTRY_DSN, SMART_DROP, SYNC_MAX_NEW_PER_RUN,
-                    TRIAL_DAYS, WISHLIST_MAX_IMPORT, format_price, steam_header_url, steam_link)
+from config import (ADMIN_IDS, BOT_TOKEN, CHANNEL_ID, CHANNEL_LANG, FREE_CHECK_SECONDS, FREE_SLOTS, PLANS,
+                    PRO_CHECK_SECONDS, QUIZ_STREAK_FOR_PREMIUM, REF_FRIENDS_FOR_PREMIUM, REF_PREMIUM_DAYS, REGIONS,
+                    SENTRY_DSN, SMART_DROP, SYNC_MAX_NEW_PER_RUN, TRIAL_DAYS, WISHLIST_MAX_IMPORT, format_price,
+                    steam_header_url, steam_link)
 from db import (backup_db, fmt_date, get_conn, get_tier, get_user, init_db, list_sales, max_slots, meta_get, meta_set,
                 set_user_field)
-from i18n import BTN_TEXTS, ALL_BUTTONS, t
+from i18n import ALL_BUTTONS, BTN_TEXTS, t
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("gamebot")
@@ -48,19 +49,17 @@ dp = Dispatcher(storage=MemoryStorage())
 BOT_USERNAME = ""
 PAGE_SIZE = 8
 LAST_MANUAL_REFRESH, LAST_SUPPORT, SUPPORT_MAP, LAST_ADMIN_ALERT = {}, {}, {}, {}
+QUIZ_ROUNDS = {}
 SUB_LINK = {"ts": 0.0, "url": None}
 esc = html.escape
-
 
 class AddGameStates(StatesGroup):
     waiting_for_title = State()
     waiting_for_price = State()
     waiting_for_wishlist = State()
 
-
 class SupportStates(StatesGroup):
     waiting_for_message = State()
-
 
 # ======================================================================
 #                              ХЕЛПЕРЫ
@@ -68,40 +67,37 @@ class SupportStates(StatesGroup):
 def a(url: str, text: str) -> str:
     return f'<a href="{esc(url or "", quote=True)}">{text}</a>'
 
-
 def share_url(text: str, url: str) -> str:
     return f"https://t.me/share/url?url={quote(url, safe='')}&text={quote(text)}"
-
 
 def guess_lang(user) -> str:
     code = ((user.language_code if user else "") or "").lower()[:2]
     return "ru" if code in ("ru", "uk", "be", "kk", "ky", "uz", "hy", "az") else "en"
 
-
 def is_private(m: Message) -> bool:
     return m.chat.type == "private"
 
-
 def user_ctx(message: Message):
-    """-> (lang, region) — для личных чатов из БД, для групп по умолчанию."""
     if is_private(message):
         u = get_user(message.from_user.id, guess_lang(message.from_user))
         return u["lang"] or "ru", u["region"] or "by"
     return guess_lang(message.from_user), "by"
 
-
 def region_name(region: str, lang: str) -> str:
     r = REGIONS.get(region, REGIONS["by"])
     return r["name_en"] if lang == "en" else r["name"]
 
-
 def btn(text: str, data: str) -> InlineKeyboardButton:
     return InlineKeyboardButton(text=text, callback_data=data)
-
 
 def menu_filter(key: str):
     return F.text.in_(BTN_TEXTS[key])
 
+def quiz_rank(xp: int, lang: str) -> str:
+    if xp >= 1000: return "Легенда Steam 👑" if lang == "ru" else "Steam Legend 👑"
+    if xp >= 400: return "Охотник за скидками 🔥" if lang == "ru" else "Deal Hunter 🔥"
+    if xp >= 150: return "Опытный геймер 🎮" if lang == "ru" else "Pro Gamer 🎮"
+    return "Новичок 🕹" if lang == "ru" else "Rookie 🕹"
 
 async def alert_admins(text: str):
     now = time.time()
@@ -111,9 +107,7 @@ async def alert_admins(text: str):
     for admin in ADMIN_IDS:
         await safe_send(admin, f"⚠️ {esc(text)[:3500]}")
 
-
 async def safe_send(chat_id, text: str, photo=None, reply_markup=None) -> bool:
-    """photo: URL (str) или bytes. Возвращает False, если сообщение не доставлено."""
     for _ in range(2):
         try:
             if photo:
@@ -136,9 +130,7 @@ async def safe_send(chat_id, text: str, photo=None, reply_markup=None) -> bool:
             return False
     return False
 
-
 def recipients(flag_column: str = None, include_chats: bool = False):
-    """Список получателей рассылки: [{'id','lang','tier'}]."""
     conn = get_conn()
     where = f"WHERE COALESCE({flag_column}, 1) = 1" if flag_column else ""
     users = conn.execute(f"SELECT user_id, lang, is_premium, premium_until, pro_until FROM users {where}").fetchall()
@@ -149,9 +141,7 @@ def recipients(flag_column: str = None, include_chats: bool = False):
     conn.close()
     return out
 
-
 async def broadcast(rows, texts: dict, photo=None) -> int:
-    """texts = {'ru': ..., 'en': ...}. Free-пользователям добавляется спонсорская строка (Premium/Pro без рекламы)."""
     sponsor = meta_get("sponsor")
     sent = 0
     for r in rows:
@@ -163,17 +153,19 @@ async def broadcast(rows, texts: dict, photo=None) -> int:
         await asyncio.sleep(0.05)
     return sent
 
-
 # ======================================================================
 #                              КЛАВИАТУРЫ
 # ======================================================================
 def get_main_menu(lang: str) -> ReplyKeyboardMarkup:
     k = lambda key: KeyboardButton(text=t(lang, "menu_" + key))
     return ReplyKeyboardMarkup(keyboard=[
-        [k("add"), k("list")], [k("top"), k("free")], [k("wish"), k("ref")],
-        [k("store"), k("premium")], [k("support")],
+        [k("add"), k("list")],
+        [k("top"), k("free")],
+        [k("coop"), k("lowpc")],
+        [k("quiz"), k("wish")],
+        [k("ref"), k("store")],
+        [k("premium"), k("support")],
     ], resize_keyboard=True)
-
 
 def settings_kb(u) -> InlineKeyboardMarkup:
     lang, region = u["lang"] or "ru", u["region"] or "by"
@@ -187,10 +179,8 @@ def settings_kb(u) -> InlineKeyboardMarkup:
         [btn(t(lang, "btn_lang"), "toggle_lang")],
     ])
 
-
 def cancel_kb(lang: str) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[[btn(t(lang, "cancel_btn"), "cancel_fsm")]])
-
 
 def card_kb(lang: str, app_id: str, name: str, price_fmt: str):
     rows = []
@@ -201,7 +191,6 @@ def card_kb(lang: str, app_id: str, name: str, price_fmt: str):
                                           url=share_url(t(lang, "share_game_text", name=name, price=price_fmt), deep))])
     return InlineKeyboardMarkup(inline_keyboard=rows) if rows else None
 
-
 def ref_eligible(user_id: int) -> bool:
     conn = get_conn()
     u = conn.execute("SELECT referred_by FROM users WHERE user_id = ?", (user_id,)).fetchone()
@@ -209,9 +198,7 @@ def ref_eligible(user_id: int) -> bool:
     conn.close()
     return bool(u and u["referred_by"]) or active >= 1
 
-
 async def get_sub_link():
-    """Ссылка на подписку Pro с автопродлением (Telegram Stars). None, если API недоступно."""
     if SUB_LINK["url"] and time.time() - SUB_LINK["ts"] < 3000:
         return SUB_LINK["url"]
     plan = PLANS["pro_sub"]
@@ -225,7 +212,6 @@ async def get_sub_link():
         log.warning("subscription link unavailable: %s", e)
         return None
 
-
 def plans_kb(lang: str, eligible_ref: bool, sub_url) -> InlineKeyboardMarkup:
     rows = [
         [btn(t(lang, "btn_plan_premium", stars=PLANS["premium"]["stars"]), "buy:premium")],
@@ -236,16 +222,16 @@ def plans_kb(lang: str, eligible_ref: bool, sub_url) -> InlineKeyboardMarkup:
         rows.append([btn(t(lang, "btn_plan_proref", stars=PLANS["pro_30_ref"]["stars"]), "buy:pro_30_ref")])
     if sub_url:
         rows.append([InlineKeyboardButton(text=t(lang, "btn_plan_sub", stars=PLANS["pro_sub"]["stars"]), url=sub_url)])
-    rows.append([btn(t(lang, "btn_donate", stars=PLANS["donate_50"]["stars"]), "buy:donate_50"),
-                 btn(t(lang, "btn_donate", stars=PLANS["donate_250"]["stars"]), "buy:donate_250")])
+    rows.append([
+        btn(t(lang, "btn_donate", stars=PLANS["donate_50"]["stars"]), "buy:donate_50"),
+        btn(t(lang, "btn_donate", stars=PLANS["donate_250"]["stars"]), "buy:donate_250")
+    ])
     return InlineKeyboardMarkup(inline_keyboard=rows)
-
 
 # ======================================================================
 #                              РЕФЕРАЛКА
 # ======================================================================
 async def activate_referral(user_id: int):
-    """Награда выдаётся, когда приглашённый реально начал пользоваться ботом (добавил игру)."""
     conn = get_conn()
     row = conn.execute("SELECT referrer_id FROM referrals WHERE referred_id = ? AND rewarded = 0", (user_id,)).fetchone()
     if not row:
@@ -262,11 +248,12 @@ async def activate_referral(user_id: int):
         else:
             conn.execute("UPDATE users SET premium_until = MAX(COALESCE(premium_until, 0), ?) + ? WHERE user_id = ?",
                          (time.time(), REF_PREMIUM_DAYS * 86400, referrer_id))
+            
     lang_ref = (conn.execute("SELECT lang FROM users WHERE user_id = ?", (referrer_id,)).fetchone() or {"lang": "ru"})["lang"] or "ru"
     lang_me = (conn.execute("SELECT lang FROM users WHERE user_id = ?", (user_id,)).fetchone() or {"lang": "ru"})["lang"] or "ru"
     conn.commit()
     conn.close()
-
+    
     text = t(lang_ref, "ref_notify_active", active=active, need=REF_FRIENDS_FOR_PREMIUM)
     if gave_premium:
         text += "\n\n" + (t(lang_ref, "ref_premium_forever") if REF_PREMIUM_DAYS == 0
@@ -274,9 +261,8 @@ async def activate_referral(user_id: int):
     await safe_send(referrer_id, text)
     await safe_send(user_id, t(lang_me, "ref_bonus_me"))
 
-
 # ======================================================================
-#                            ДОБАВЛЕНИЕ ИГРЫ
+#                              ДОБАВЛЕНИЕ ИГРЫ
 # ======================================================================
 def verdict_line(lang: str, offer: "svc.Offer", region: str) -> str:
     vc = svc.verdict_code(offer.price, offer.initial, offer.cheapest_ever)
@@ -284,7 +270,6 @@ def verdict_line(lang: str, offer: "svc.Offer", region: str) -> str:
         return ""
     low = format_price(offer.cheapest_ever, region) if offer.cheapest_ever else ""
     return "\n" + t(lang, "verdict_" + vc, low=low)
-
 
 async def process_add_game(message: Message, user_id: int, game_title: str, target_price: float, prefetched=None):
     u = get_user(user_id)
@@ -297,20 +282,22 @@ async def process_add_game(message: Message, user_id: int, game_title: str, targ
         offer = await svc.search_game(game_title, only_steam=only_steam, region=region)
     else:
         offer = prefetched
+
     if not offer:
         hint = t(lang, "hint_only_steam") if only_steam else ""
-        if region in ("ru", "kz"):
+        if region in ("ru", "kz", "ua"):
             hint += t(lang, "hint_region")
         await message.answer(t(lang, "not_found", hint=hint), parse_mode="HTML", reply_markup=menu)
         return
 
     price_fmt, targ_fmt = format_price(offer.price, region), format_price(target_price, region)
     title, sid = esc(offer.name), offer.steam_app_id or ""
-
+    
     conn = get_conn()
     existing = conn.execute(
         "SELECT rowid AS rid FROM tracked_games WHERE user_id = ? AND (game_id = ? OR (? != '' AND steam_app_id = ?))",
         (user_id, str(offer.game_id), sid, sid)).fetchone()
+        
     if existing:
         conn.execute("UPDATE tracked_games SET target_price = ?, current_price = ?, steam_app_id = ?, buy_url = ? WHERE rowid = ?",
                      (target_price, offer.price, sid, offer.link or "", existing["rid"]))
@@ -341,17 +328,19 @@ async def process_add_game(message: Message, user_id: int, game_title: str, targ
         note = t(lang, "hist_note", low=format_price(offer.cheapest_ever, region))
         if target_price < offer.cheapest_ever:
             note += t(lang, "hist_note_wait")
+            
     verdict = verdict_line(lang, offer, region)
     if offer.price <= target_price:
         caption = t(lang, "cheaper_now", title=title, price=price_fmt, store=esc(offer.store), target=targ_fmt,
                     note=note + verdict, link=a(offer.link, t(lang, "open_store")))
     else:
         caption = t(lang, "added", title=title, price=price_fmt, store=esc(offer.store), target=targ_fmt, note=note + verdict)
-        if tier == "free":
-            caption += "\n\n" + t(lang, "upsell_pro")
+        
+    if tier == "free":
+        caption += "\n\n" + t(lang, "upsell_pro")
+
     await safe_send(message.chat.id, caption, steam_header_url(sid) or None, card_kb(lang, sid, offer.name, price_fmt))
 
-    # пробный Pro после первой добавленной игры (один раз)
     fresh = get_user(user_id)
     if tier == "free" and not fresh["trial_used"]:
         conn = get_conn()
@@ -359,23 +348,22 @@ async def process_add_game(message: Message, user_id: int, game_title: str, targ
         conn.commit()
         conn.close()
         await message.answer(t(lang, "trial_granted", days=TRIAL_DAYS, mins=PRO_CHECK_SECONDS // 60), parse_mode="HTML", reply_markup=menu)
-    await activate_referral(user_id)
 
+    await activate_referral(user_id)
 
 async def quick_add_app(message: Message, user_id: int, app_id: str):
     u = get_user(user_id)
     lang, region, only_steam = u["lang"] or "ru", u["region"] or "by", bool(u["only_steam"])
     async with svc.new_session() as session:
         offer = await svc.offer_from_steam_app(session, app_id, region, only_steam)
-    if not offer:
-        await message.answer(t(lang, "qadd_fail"), reply_markup=get_main_menu(lang))
-        return
-    target = round(offer.price * 0.85, 2) if offer.price > 0 else 0.0
-    await process_add_game(message, user_id, offer.name, target, prefetched=offer)
-
+        if not offer:
+            await message.answer(t(lang, "qadd_fail"), reply_markup=get_main_menu(lang))
+            return
+        target = round(offer.price * 0.85, 2) if offer.price > 0 else 0.0
+        await process_add_game(message, user_id, offer.name, target, prefetched=offer)
 
 # ======================================================================
-#                                /START
+#                              /START
 # ======================================================================
 @dp.message(CommandStart())
 async def start_cmd(message: Message, command: CommandObject, state: FSMContext):
@@ -383,7 +371,6 @@ async def start_cmd(message: Message, command: CommandObject, state: FSMContext)
     uid = message.from_user.id
     lang_guess = guess_lang(message.from_user)
     args = command.args or ""
-
     conn = get_conn()
     is_new = conn.execute("SELECT 1 FROM users WHERE user_id = ?", (uid,)).fetchone() is None
     referrer_id, add_app = None, None
@@ -405,7 +392,6 @@ async def start_cmd(message: Message, command: CommandObject, state: FSMContext)
     conn.close()
     if referrer_id:
         await safe_send(referrer_id, t(ref_lang, "ref_notify_new"))
-
     u = get_user(uid)
     lang = u["lang"] or "ru"
     if not is_private(message):
@@ -416,9 +402,8 @@ async def start_cmd(message: Message, command: CommandObject, state: FSMContext)
     if add_app:
         await quick_add_app(message, uid, add_app)
 
-
 # ======================================================================
-#                          ПОДДЕРЖКА (в самом боте)
+#                              ПОДДЕРЖКА
 # ======================================================================
 @dp.message(F.reply_to_message, F.from_user.id.in_(ADMIN_IDS))
 async def admin_reply(message: Message):
@@ -440,7 +425,6 @@ async def admin_reply(message: Message):
     except Exception as e:
         await message.reply(f"❌ {e}")
 
-
 async def _support_prompt(message: Message, state: FSMContext, lang: str, pay: bool = False):
     if not ADMIN_IDS:
         await message.answer(t(lang, "support_unavailable"))
@@ -449,29 +433,24 @@ async def _support_prompt(message: Message, state: FSMContext, lang: str, pay: b
     await message.answer(t(lang, "support_prompt") + (t(lang, "support_paynote") if pay else ""),
                          parse_mode="HTML", reply_markup=cancel_kb(lang))
 
-
 @dp.message(Command("support"))
 @dp.message(menu_filter("support"))
 async def support_start(message: Message, state: FSMContext):
     await _support_prompt(message, state, user_ctx(message)[0])
 
-
 @dp.message(Command("paysupport"))
 async def paysupport_cmd(message: Message, state: FSMContext):
     await _support_prompt(message, state, user_ctx(message)[0], pay=True)
-
 
 @dp.message(Command("terms"))
 async def terms_cmd(message: Message):
     lang, _ = user_ctx(message)
     await message.answer(t(lang, "terms_text"), parse_mode="HTML")
 
-
 @dp.callback_query(F.data == "support_start")
 async def support_start_cb(callback: CallbackQuery, state: FSMContext):
     await callback.answer()
     await _support_prompt(callback.message, state, get_user(callback.from_user.id)["lang"] or "ru")
-
 
 @dp.message(SupportStates.waiting_for_message)
 async def support_receive(message: Message, state: FSMContext):
@@ -489,8 +468,8 @@ async def support_receive(message: Message, state: FSMContext):
     await state.clear()
     badge = "🚀 PRO (приоритет)" if tier == "pro" else t("ru", "tier_" + tier)
     uname = f"@{message.from_user.username}" if message.from_user.username else "—"
-    header = (f"🆘 <b>Обращение</b> · {badge}\nОт: {esc(message.from_user.full_name)} ({esc(uname)})\n"
-              f"ID: <code>{uid}</code> · lang: {lang}\n\n<i>Ответь реплаем на это или следующее сообщение.</i>")
+    header = (f"🆘 Обращение · {badge}\nОт: {esc(message.from_user.full_name)} ({esc(uname)})\n"
+              f"ID: {uid} · lang: {lang}\n\nОтветь реплаем на это или следующее сообщение.")
     delivered = 0
     for admin in ADMIN_IDS:
         try:
@@ -502,16 +481,14 @@ async def support_receive(message: Message, state: FSMContext):
             log.warning("support -> admin %s failed: %s", admin, e)
     await message.answer(t(lang, "support_sent" if delivered else "support_fail"), reply_markup=get_main_menu(lang))
 
-
 # ======================================================================
-#                           ДОБАВИТЬ ИГРУ (FSM)
+#                              ДОБАВИТЬ ИГРУ (FSM)
 # ======================================================================
 @dp.message(menu_filter("add"))
 async def btn_add_start(message: Message, state: FSMContext):
     lang = user_ctx(message)[0]
     await state.set_state(AddGameStates.waiting_for_title)
     await message.answer(t(lang, "add_prompt"), parse_mode="HTML", reply_markup=cancel_kb(lang))
-
 
 @dp.callback_query(F.data == "cancel_fsm")
 async def cancel_fsm_callback(callback: CallbackQuery, state: FSMContext):
@@ -522,7 +499,6 @@ async def cancel_fsm_callback(callback: CallbackQuery, state: FSMContext):
     except TelegramBadRequest:
         pass
     await callback.answer()
-
 
 @dp.message(AddGameStates.waiting_for_title)
 async def fsm_receive_title(message: Message, state: FSMContext):
@@ -536,12 +512,11 @@ async def fsm_receive_title(message: Message, state: FSMContext):
         await message.answer(t(lang, "add_interrupted"), reply_markup=get_main_menu(lang))
         return
     symbol = REGIONS.get(region, REGIONS["by"])["symbol"]
-    example = {"ru": "500", "kz": "3000"}.get(region, "10")
+    example = {"ru": "500", "kz": "3000", "ua": "250"}.get(region, "10")
     await state.update_data(game_title=message.text.strip())
     await state.set_state(AddGameStates.waiting_for_price)
     await message.answer(t(lang, "price_prompt", title=esc(message.text.strip()), symbol=symbol, example=example),
                          parse_mode="HTML", reply_markup=cancel_kb(lang))
-
 
 @dp.message(AddGameStates.waiting_for_price)
 async def fsm_receive_price(message: Message, state: FSMContext):
@@ -556,7 +531,6 @@ async def fsm_receive_price(message: Message, state: FSMContext):
     data = await state.get_data()
     await state.clear()
     await process_add_game(message, message.from_user.id, data.get("game_title"), target)
-
 
 @dp.message(Command("add"))
 async def add_game_cmd(message: Message, state: FSMContext):
@@ -573,15 +547,13 @@ async def add_game_cmd(message: Message, state: FSMContext):
         return
     await process_add_game(message, message.from_user.id, " ".join(parts[1:-1]), target)
 
-
 # ======================================================================
-#                          ИМПОРТ ВИШЛИСТА + АВТОСИНХРОНИЗАЦИЯ
+#                              ИМПОРТ ВИШЛИСТА
 # ======================================================================
 def insert_tracked(conn, uid, game_id, name, target, price, app_id, link):
     conn.execute(
         "INSERT INTO tracked_games (user_id, game_id, game_name, target_price, current_price, steam_app_id, buy_url, hist_low, checks, week_price, added_ts) "
         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)", (uid, game_id, name, target, price, app_id, link, price, price, time.time()))
-
 
 @dp.message(Command("wishlist"))
 @dp.message(menu_filter("wish"))
@@ -589,7 +561,6 @@ async def wishlist_start(message: Message, state: FSMContext):
     lang = user_ctx(message)[0]
     await state.set_state(AddGameStates.waiting_for_wishlist)
     await message.answer(t(lang, "wish_prompt"), parse_mode="HTML", reply_markup=cancel_kb(lang))
-
 
 @dp.message(AddGameStates.waiting_for_wishlist)
 async def wishlist_process(message: Message, state: FSMContext):
@@ -606,7 +577,6 @@ async def wishlist_process(message: Message, state: FSMContext):
         return
     profile_input = message.text.strip()
     await state.clear()
-
     conn = get_conn()
     tracked = conn.execute("SELECT steam_app_id FROM tracked_games WHERE user_id = ?", (user_id,)).fetchall()
     conn.close()
@@ -616,7 +586,6 @@ async def wishlist_process(message: Message, state: FSMContext):
     if available == 0:
         await message.answer(t(lang, "wish_slots_full", count=len(tracked), limit=limit), parse_mode="HTML", reply_markup=menu)
         return
-
     await message.answer(t(lang, "wish_loading"))
     games, err, total = await svc.parse_steam_wishlist(profile_input, region, tracked_ids, limit=min(WISHLIST_MAX_IMPORT, available * 2 + 5))
     if err:
@@ -625,7 +594,6 @@ async def wishlist_process(message: Message, state: FSMContext):
     if not games:
         await message.answer(t(lang, "wish_all_added"), reply_markup=menu)
         return
-
     conn = get_conn()
     added, skipped = [], 0
     for _, app_id, name, price in games:
@@ -644,7 +612,6 @@ async def wishlist_process(message: Message, state: FSMContext):
     if not added:
         await message.answer(t(lang, "wish_nothing"), reply_markup=menu)
         return
-
     set_user_field(user_id, "steam_profile", profile_input)
     text = t(lang, "wish_done_head", n=len(added))
     for name, price, target in added[:25]:
@@ -661,9 +628,7 @@ async def wishlist_process(message: Message, state: FSMContext):
     await message.answer(text, parse_mode="HTML", reply_markup=menu)
     await activate_referral(user_id)
 
-
 async def sync_wishlists():
-    """Pro: ежедневная автосинхронизация вишлиста Steam."""
     try:
         conn = get_conn()
         users = conn.execute("SELECT * FROM users WHERE steam_profile IS NOT NULL AND COALESCE(pro_until, 0) > ?", (time.time(),)).fetchall()
@@ -691,7 +656,6 @@ async def sync_wishlists():
         log.exception("sync_wishlists error")
         await alert_admins(f"sync_wishlists: {e}")
 
-
 # ======================================================================
 #                              СПИСОК ИГР
 # ======================================================================
@@ -711,13 +675,12 @@ async def build_games_list_view(user_id: int, page: int = 0):
     for g in games[page * PAGE_SIZE:(page + 1) * PAGE_SIZE]:
         link = f" — {a(g['buy_url'], t(lang, 'shop'))}" if g["buy_url"] else ""
         text += f"• {esc(g['game_name'])}{link}\n   " + t(lang, "list_goal", target=format_price(g["target_price"], region),
-                                                         cur=format_price(g["current_price"], region)) + "\n\n"
+                                                          cur=format_price(g["current_price"], region)) + "\n\n"
         buttons.append([btn(t(lang, "btn_delete", name=g["game_name"][:22]), f"del:{g['rid']}:{page}")])
     nav = ([btn("◀️", f"list:{page - 1}")] if page > 0 else []) + ([btn("▶️", f"list:{page + 1}")] if page < pages - 1 else [])
     if nav:
         buttons.append(nav)
     return text, InlineKeyboardMarkup(inline_keyboard=buttons)
-
 
 @dp.message(Command("list"))
 @dp.message(menu_filter("list"))
@@ -729,7 +692,6 @@ async def list_games(message: Message):
         return
     await message.answer(text, parse_mode="HTML", reply_markup=kb, disable_web_page_preview=True)
 
-
 @dp.callback_query(F.data.startswith("list:"))
 async def list_page_callback(callback: CallbackQuery):
     text, kb = await build_games_list_view(callback.from_user.id, int(callback.data.split(":")[1]))
@@ -740,7 +702,6 @@ async def list_page_callback(callback: CallbackQuery):
         except TelegramBadRequest:
             pass
 
-
 @dp.callback_query(F.data.startswith("del:"))
 async def delete_game_callback(callback: CallbackQuery):
     _, rowid, page = callback.data.split(":")
@@ -748,7 +709,7 @@ async def delete_game_callback(callback: CallbackQuery):
     lang = get_user(uid)["lang"] or "ru"
     conn = get_conn()
     row = conn.execute("SELECT steam_app_id FROM tracked_games WHERE rowid = ? AND user_id = ?", (int(rowid), uid)).fetchone()
-    if row and row["steam_app_id"]:  # чтобы автосинхронизация вишлиста не вернула удалённую игру
+    if row and row["steam_app_id"]:
         conn.execute("INSERT OR IGNORE INTO wishlist_ignored (user_id, steam_app_id) VALUES (?, ?)", (uid, row["steam_app_id"]))
     conn.execute("DELETE FROM tracked_games WHERE rowid = ? AND user_id = ?", (int(rowid), uid))
     conn.commit()
@@ -763,9 +724,8 @@ async def delete_game_callback(callback: CallbackQuery):
     except TelegramBadRequest:
         pass
 
-
 # ======================================================================
-#                   УВЕДОМЛЕНИЕ О СКИДКЕ / ПРОВЕРКА ЦЕН
+#                              УВЕДОМЛЕНИЯ И ПРОВЕРКА ЦЕН
 # ======================================================================
 async def notify_drop(uid, lang, name, sid, new_price, last_price, target, store, link, region, tier, kind, initial=None):
     new_fmt = format_price(new_price, region)
@@ -787,22 +747,19 @@ async def notify_drop(uid, lang, name, sid, new_price, last_price, target, store
         photo = await svc.render_card(sid, new_fmt, old_fmt, disc, store) or steam_header_url(sid) or None
     await safe_send(uid, caption, photo, kb)
 
-
 async def check_prices(mode: str = "regular"):
-    """mode='pro' — каждые 15 минут для Pro; mode='regular' — раз в 2 часа для остальных."""
     try:
         log.info("Проверка цен (%s)...", mode)
         cond = "COALESCE(u.pro_until, 0) > ?" if mode == "pro" else "COALESCE(u.pro_until, 0) <= ?"
         conn = get_conn()
         rows = conn.execute(
             f'''SELECT t.rowid AS rid, t.user_id, t.game_id, t.game_name, t.target_price, t.current_price, t.steam_app_id,
-                       t.hist_low, COALESCE(t.checks, 0) AS checks,
-                       COALESCE(u.only_steam, 0) AS only_steam, COALESCE(u.region, 'by') AS region, COALESCE(u.lang, 'ru') AS lang,
-                       COALESCE(u.is_premium, 0) AS is_premium, COALESCE(u.premium_until, 0) AS premium_until,
-                       COALESCE(u.pro_until, 0) AS pro_until
-                FROM tracked_games t LEFT JOIN users u ON t.user_id = u.user_id WHERE {cond}''', (time.time(),)).fetchall()
+            t.hist_low, COALESCE(t.checks, 0) AS checks,
+            COALESCE(u.only_steam, 0) AS only_steam, COALESCE(u.region, 'by') AS region, COALESCE(u.lang, 'ru') AS lang,
+            COALESCE(u.is_premium, 0) AS is_premium, COALESCE(u.premium_until, 0) AS premium_until,
+            COALESCE(u.pro_until, 0) AS pro_until
+            FROM tracked_games t LEFT JOIN users u ON t.user_id = u.user_id WHERE {cond}''', (time.time(),)).fetchall()
         conn.close()
-
         results = {}
         for r in rows:
             results.setdefault((str(r["game_id"]), r["steam_app_id"] or "", r["region"], bool(r["only_steam"])), None)
@@ -815,7 +772,7 @@ async def check_prices(mode: str = "regular"):
                     except Exception as e:
                         log.warning("price check failed %s: %s", key, e)
             await asyncio.gather(*(work(k) for k in results))
-
+            
         updates, alerts = [], []
         for r in rows:
             offer = results.get((str(r["game_id"]), r["steam_app_id"] or "", r["region"], bool(r["only_steam"])))
@@ -831,12 +788,11 @@ async def check_prices(mode: str = "regular"):
             smart = mode == "pro" and last > 0 and offer.price <= last * (1 - SMART_DROP)
             if offer.price < last and (is_hist or hit_target or smart):
                 alerts.append((r, offer, last, "hist" if is_hist else ("target" if hit_target else "smart")))
-
+                
         conn = get_conn()
         conn.executemany("UPDATE tracked_games SET current_price = ?, buy_url = ?, hist_low = ?, checks = COALESCE(checks, 0) + 1 WHERE rowid = ?", updates)
         conn.commit()
         conn.close()
-
         for r, offer, last, kind in alerts:
             await notify_drop(r["user_id"], r["lang"], r["game_name"], offer.steam_app_id or r["steam_app_id"], offer.price, last,
                               r["target_price"], offer.store, offer.link, r["region"], get_tier(r), kind, offer.initial)
@@ -844,7 +800,6 @@ async def check_prices(mode: str = "regular"):
     except Exception as e:
         log.exception("check_prices error")
         await alert_admins(f"check_prices({mode}): {e}")
-
 
 @dp.callback_query(F.data == "refresh_prices")
 async def refresh_prices_callback(callback: CallbackQuery):
@@ -857,7 +812,6 @@ async def refresh_prices_callback(callback: CallbackQuery):
         return
     LAST_MANUAL_REFRESH[uid] = now
     await callback.answer(t(lang, "list_updating"))
-
     conn = get_conn()
     games = conn.execute("SELECT rowid AS rid, game_id, game_name, target_price, current_price, steam_app_id FROM tracked_games WHERE user_id = ?", (uid,)).fetchall()
     updated, alerts = 0, []
@@ -885,31 +839,46 @@ async def refresh_prices_callback(callback: CallbackQuery):
         except TelegramBadRequest:
             pass
 
-
 # ======================================================================
-#                                ТОП СКИДОК
+#                              ТОП СКИДОК
 # ======================================================================
-def top_text(lang: str, region: str, deals) -> str:
-    text = t(lang, "top_head", region=region_name(region, lang))
+def deals_list_text(lang: str, region: str, deals, head_key: str = "top_head") -> str:
+    text = t(lang, head_key, region=region_name(region, lang))
     for d in deals:
-        text += t(lang, "top_item", title=esc(d["title"]), disc=d["discount"], price=format_price(d["final"], region),
-                  old=format_price(d["initial"], region), link=a(d["url"], t(lang, "open")))
+        if d["discount"] > 0:
+            text += t(lang, "top_item", title=esc(d["title"]), disc=d["discount"], price=format_price(d["final"], region),
+                        old=format_price(d["initial"], region), link=a(d["url"], t(lang, "open")))
+        else:
+            text += f"• {esc(d['title'])}\n   {format_price(d['final'], region)} · {a(d['url'], t(lang, 'open'))}\n\n"
     return text
 
-
-@dp.message(Command("top"))
-@dp.message(menu_filter("top"))
-async def top_deals_cmd(message: Message):
+async def _send_deals_collection(message: Message, kind: str):
     lang, region = user_ctx(message)
-    await message.answer(t(lang, "top_loading"))
-    deals = await svc.fetch_top_deals(region)
+    load_key = {"top": "top_loading", "coop": "coop_loading", "lowpc": "lowpc_loading"}[kind]
+    head_key = {"top": "top_head", "coop": "coop_head", "lowpc": "lowpc_head"}[kind]
+    await message.answer(t(lang, load_key))
+    deals = await (svc.fetch_top_deals(region) if kind == "top" else svc.fetch_curated_deals(kind, region))
     if not deals:
         await message.answer(t(lang, "top_fail"))
         return
     buttons = [[btn(t(lang, "btn_track", title=d["title"][:24]), f"qadd:{d['app_id']}")] for d in deals] if is_private(message) else []
-    await message.answer(top_text(lang, region, deals) + (t(lang, "top_foot") if buttons else ""), parse_mode="HTML",
-                         reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons) if buttons else None, disable_web_page_preview=True)
+    await message.answer(deals_list_text(lang, region, deals, head_key) + (t(lang, "top_foot") if buttons else ""),
+                         parse_mode="HTML",
+                         reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons) if buttons else None,
+                         disable_web_page_preview=True)
 
+@dp.message(Command("top"))
+@dp.message(menu_filter("top"))
+async def top_deals_cmd(message: Message):
+    await _send_deals_collection(message, "top")
+
+@dp.message(menu_filter("coop"))
+async def coop_deals_cmd(message: Message):
+    await _send_deals_collection(message, "coop")
+
+@dp.message(menu_filter("lowpc"))
+async def lowpc_deals_cmd(message: Message):
+    await _send_deals_collection(message, "lowpc")
 
 @dp.callback_query(F.data.startswith("qadd:"))
 async def quick_add_from_top_callback(callback: CallbackQuery):
@@ -918,16 +887,90 @@ async def quick_add_from_top_callback(callback: CallbackQuery):
     await callback.answer(t(lang, "qadd_toast"))
     await quick_add_app(callback.message, uid, callback.data.split(":", 1)[1])
 
+# ======================================================================
+#                              ВИКТОРИНА
+# ======================================================================
+async def _send_quiz_round(chat_id: int, user_id: int):
+    u = get_user(user_id)
+    lang = u["lang"] or "ru"
+    rnd = await svc.fetch_quiz_round()
+    if not rnd:
+        await bot.send_message(chat_id, t(lang, "quiz_fail"), reply_markup=get_main_menu(lang))
+        return
+    rid = uuid.uuid4().hex[:8]
+    QUIZ_ROUNDS[rid] = {"uid": user_id, "answer": rnd["app_id"], "title": rnd["title"], "ts": time.time()}
+    if len(QUIZ_ROUNDS) > 500:
+        QUIZ_ROUNDS.clear()
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [btn(title[:32], f"qz:{rid}:{aid}")] for aid, title in rnd["options"]
+    ])
+    xp, streak = u["quiz_xp"] or 0, u["quiz_streak"] or 0
+    cap = t(lang, "quiz_caption", rank=quiz_rank(xp, lang), xp=xp, streak=streak, need=QUIZ_STREAK_FOR_PREMIUM)
+    await safe_send(chat_id, cap, rnd["photo"], kb)
+
+@dp.message(Command("quiz"))
+@dp.message(menu_filter("quiz"))
+async def quiz_cmd(message: Message):
+    lang = user_ctx(message)[0]
+    await message.answer(t(lang, "quiz_loading"))
+    await _send_quiz_round(message.chat.id, message.from_user.id)
+
+@dp.callback_query(F.data == "quiz_next")
+async def quiz_next_cb(callback: CallbackQuery):
+    await callback.answer()
+    await _send_quiz_round(callback.message.chat.id, callback.from_user.id)
+
+@dp.callback_query(F.data.startswith("qz:"))
+async def quiz_answer_cb(callback: CallbackQuery):
+    _, rid, chosen_id = callback.data.split(":", 2)
+    uid = callback.from_user.id
+    u = get_user(uid)
+    lang = u["lang"] or "ru"
+    rnd = QUIZ_ROUNDS.pop(rid, None)
+    if not rnd or rnd["uid"] != uid:
+        await callback.answer(t(lang, "quiz_expired"), show_alert=True)
+        return
+    conn = get_conn()
+    xp = u["quiz_xp"] or 0
+    streak = u["quiz_streak"] or 0
+    best = u["quiz_best"] or 0
+    if chosen_id == rnd["answer"]:
+        xp += 25
+        streak += 1
+        best = max(best, streak)
+        won_prize = False
+        if streak >= QUIZ_STREAK_FOR_PREMIUM:
+            streak = 0
+            won_prize = True
+            cur_prem = u["premium_until"] or 0
+            conn.execute("UPDATE users SET premium_until = ? WHERE user_id = ?", (max(time.time(), cur_prem) + 3 * 86400, uid))
+        conn.execute("UPDATE users SET quiz_xp = ?, quiz_streak = ?, quiz_best = ? WHERE user_id = ?", (xp, streak, best, uid))
+        conn.commit()
+        conn.close()
+        res_text = t(lang, "quiz_win", title=esc(rnd["title"]), xp=xp, rank=quiz_rank(xp, lang), streak=streak, need=QUIZ_STREAK_FOR_PREMIUM)
+        if won_prize:
+            res_text += t(lang, "quiz_prize", need=QUIZ_STREAK_FOR_PREMIUM)
+    else:
+        conn.execute("UPDATE users SET quiz_streak = 0 WHERE user_id = ?", (uid,))
+        conn.commit()
+        conn.close()
+        res_text = t(lang, "quiz_lose", title=esc(rnd["title"]), best=best)
+        
+    await callback.answer()
+    next_kb = InlineKeyboardMarkup(inline_keyboard=[[btn(t(lang, "quiz_next"), "quiz_next")]])
+    try:
+        await callback.message.edit_caption(caption=res_text, parse_mode="HTML", reply_markup=next_kb)
+    except TelegramBadRequest:
+        await callback.message.answer(res_text, parse_mode="HTML", reply_markup=next_kb)
 
 # ======================================================================
-#                                  РАЗДАЧИ
+#                              РАЗДАЧИ
 # ======================================================================
 def freebie_text(lang: str, item: dict, head: str = "") -> str:
     worth = t(lang, "freebie_worth", worth=esc(item["worth"])) if item.get("worth") else ""
     until = "\n" + t(lang, "freebie_until", end=esc(item["end"])) if item.get("end") else ""
-    return (f"{head}<b>{esc(item['title'])}</b>{worth}\n{t(lang, 'freebie_store')}: {esc(item['store'])}{until}\n"
+    return (f"{head}{esc(item['title'])}{worth}\n{t(lang, 'freebie_store')}: {esc(item['store'])}{until}\n"
             f"👉 {a(item['url'], t(lang, 'freebie_take'))}")
-
 
 @dp.message(Command("free"))
 @dp.message(menu_filter("free"))
@@ -941,11 +984,9 @@ async def free_games_cmd(message: Message):
     await message.answer(t(lang, "free_head") + "\n\n".join(freebie_text(lang, i, "• ") for i in freebies[:8]),
                          parse_mode="HTML", disable_web_page_preview=True)
 
-
 async def post_channel(text: str, photo=None):
     if CHANNEL_ID:
         await safe_send(CHANNEL_ID, text, photo)
-
 
 async def check_freebies():
     try:
@@ -962,7 +1003,7 @@ async def check_freebies():
             new.append(it)
         conn.commit()
         conn.close()
-        if not seeded or not new:  # первый запуск — только запоминаем, без рассылки старых раздач
+        if not seeded or not new:
             return
         rows = recipients("notify_free", include_chats=True)
         for it in new:
@@ -972,7 +1013,6 @@ async def check_freebies():
     except Exception as e:
         log.exception("check_freebies error")
         await alert_admins(f"check_freebies: {e}")
-
 
 async def channel_top_deals():
     if not CHANNEL_ID:
@@ -990,14 +1030,13 @@ async def channel_top_deals():
                     top["discount"],
                     "Steam",
                 ) or steam_header_url(top["app_id"])
-            await post_channel(top_text(CHANNEL_LANG, "by", deals) + f"\n🤖 @{BOT_USERNAME}", photo=photo)
+            await post_channel(deals_list_text(CHANNEL_LANG, "by", deals) + f"\n🤖 @{BOT_USERNAME}", photo=photo)
     except Exception as e:
         log.exception("channel_top_deals error")
         await alert_admins(f"channel_top_deals: {e}")
 
-
 # ======================================================================
-#                      ЕЖЕНЕДЕЛЬНАЯ СВОДКА И КАЛЕНДАРЬ РАСПРОДАЖ
+#                              ДАЙДЖЕСТ И РАСПРОДАЖИ
 # ======================================================================
 async def weekly_digest():
     try:
@@ -1013,7 +1052,6 @@ async def weekly_digest():
             conn.execute("UPDATE tracked_games SET week_price = current_price WHERE user_id = ?", (uid,))
             conn.commit()
             conn.close()
-
             text = t(lang, "digest_head")
             drops = sorted([((g["week_price"] - g["current_price"]) / g["week_price"], g) for g in games
                             if g["week_price"] and g["current_price"] is not None and g["current_price"] < g["week_price"] - 0.001],
@@ -1028,28 +1066,36 @@ async def weekly_digest():
                 text += "\n\n" + t(lang, "digest_near")
                 for g in near:
                     text += "\n• " + t(lang, "digest_near_item", name=esc(g["game_name"]), cur=format_price(g["current_price"], region),
-                                       target=format_price(g["target_price"], region))
+                                        target=format_price(g["target_price"], region))
             if not games:
                 text += "\n\n" + t(lang, "digest_nogames")
             deals = (await svc.fetch_top_deals(region))[:3]
+            photo = None
             if deals:
                 text += "\n\n" + t(lang, "digest_top")
                 for d in deals:
                     text += f"\n• {esc(d['title'])} (−{d['discount']}%) — {format_price(d['final'], region)}"
+                top_d = deals[0]
+                if top_d.get("app_id"):
+                    photo = await svc.render_card(
+                        top_d["app_id"],
+                        format_price(top_d["final"], region),
+                        format_price(top_d["initial"], region),
+                        top_d["discount"],
+                        "Steam",
+                    ) or steam_header_url(top_d["app_id"])
             if free_items:
                 text += "\n\n" + t(lang, "digest_free") + "".join(f"\n• {esc(i['title'])} ({esc(i['store'])})" for i in free_items[:3])
             text += "\n\n" + t(lang, "digest_foot")
             if sponsor and get_tier(u) == "free":
-                text += f"\n\n📢 <i>{t(lang, 'ad_label')}:</i> {sponsor}"
-            await safe_send(uid, text)
+                text += f"\n\n📢 {t(lang, 'ad_label')}: {sponsor}"
+            await safe_send(uid, text, photo=photo)
             await asyncio.sleep(0.05)
     except Exception as e:
         log.exception("weekly_digest error")
         await alert_admins(f"weekly_digest: {e}")
 
-
 async def check_sales():
-    """Напоминания о распродажах: за 3 дня и в день старта."""
     try:
         today = datetime.now(timezone.utc).date()
         conn = get_conn()
@@ -1080,27 +1126,32 @@ async def check_sales():
         log.exception("check_sales error")
         await alert_admins(f"check_sales: {e}")
 
-
 # ======================================================================
-#                           СРАВНЕНИЕ РЕГИОНОВ
+#                              СРАВНЕНИЕ РЕГИОНОВ
 # ======================================================================
-async def regions_text(lang: str, app_id: str, name_hint: str = "") -> str:
+async def build_regions_response(lang: str, app_id: str, name_hint: str = ""):
     data = await svc.compare_regions(app_id)
     if not data:
-        return t(lang, "reg_notfound")
-    name = esc(name_hint or data[0]["name"] or app_id)
-    lines = [t(lang, "reg_head", name=name)]
-    best = min(data, key=lambda x: x["usd"])
+        return t(lang, "reg_notfound"), None
+    avail = [d for d in data if d["available"]]
+    if not avail:
+        return t(lang, "reg_notfound"), None
+    game_name = name_hint or avail[0]["name"] or app_id
+    lines = [t(lang, "reg_head", name=esc(game_name))]
+    best = min(avail, key=lambda x: x["usd"])
     for d in data:
-        mark = " ✅" if d is best and len(data) > 1 else ""
-        lines.append(f"{region_name(d['region'], lang)}: <b>{format_price(d['price'], d['region'])}</b> (≈ {d['usd']}$){mark}")
-    if len(data) > 1:
-        worst = max(data, key=lambda x: x["usd"])
+        if not d["available"]:
+            lines.append(f"{region_name(d['region'], lang)}: {t(lang, 'reg_unavail')}")
+        else:
+            mark = " ✅" if d is best and len(avail) > 1 else ""
+            lines.append(f"{region_name(d['region'], lang)}: {format_price(d['price'], d['region'])} (≈ ${d['usd']:.2f}){mark}")
+    if len(avail) > 1:
+        worst = max(avail, key=lambda x: x["usd"])
         if worst["usd"] > 0 and worst is not best:
             lines.append(t(lang, "reg_best", region=region_name(best["region"], lang), pct=round((1 - best["usd"] / worst["usd"]) * 100)))
     lines.append(t(lang, "reg_note"))
-    return "\n".join(lines)
-
+    photo = await svc.render_regions_card(app_id, game_name, data)
+    return "\n".join(lines), photo
 
 @dp.message(Command("regions"))
 async def regions_cmd(message: Message, command: CommandObject):
@@ -1108,22 +1159,22 @@ async def regions_cmd(message: Message, command: CommandObject):
     if not command.args:
         await message.answer(t(lang, "reg_usage"), parse_mode="HTML")
         return
-    found = await svc.find_steam_app(command.args, "kz")
+    found = await svc.find_steam_app(command.args, region)
     if not found:
         await message.answer(t(lang, "reg_notfound"))
         return
-    await message.answer(await regions_text(lang, found["app_id"], found["name"]), parse_mode="HTML", disable_web_page_preview=True)
-
+    text, photo = await build_regions_response(lang, found["app_id"], found["name"])
+    await safe_send(message.chat.id, text, photo=photo)
 
 @dp.callback_query(F.data.startswith("reg:"))
 async def regions_callback(callback: CallbackQuery):
     lang = get_user(callback.from_user.id)["lang"] or "ru"
     await callback.answer()
-    await callback.message.answer(await regions_text(lang, callback.data.split(":", 1)[1]), parse_mode="HTML", disable_web_page_preview=True)
-
+    text, photo = await build_regions_response(lang, callback.data.split(":", 1)[1])
+    await safe_send(callback.message.chat.id, text, photo=photo)
 
 # ======================================================================
-#                              INLINE-РЕЖИМ
+#                              INLINE
 # ======================================================================
 @dp.inline_query()
 async def inline_handler(q: InlineQuery):
@@ -1145,7 +1196,7 @@ async def inline_handler(q: InlineQuery):
     for r in found:
         price = format_price(r["final"], region)
         old = f" ({t(lang, 'was')} {format_price(r['initial'], region)}, −{r['discount']}%)" if r["discount"] else ""
-        body = f"🎮 <b>{esc(r['name'])}</b>\n{price}{old}\n{a(r['url'], 'Steam')}"
+        body = f"🎮 {esc(r['name'])}\n{price}{old}\n{a(r['url'], 'Steam')}"
         kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(
             text=t(lang, "inline_track"), url=f"https://t.me/{BOT_USERNAME}?start=add_{r['app_id']}_{q.from_user.id}")]])
         articles.append(InlineQueryResultArticle(
@@ -1154,9 +1205,8 @@ async def inline_handler(q: InlineQuery):
             reply_markup=kb))
     await q.answer(articles, cache_time=60, is_personal=True)
 
-
 # ======================================================================
-#                                РЕФЕРАЛКА (экран)
+#                              РЕФЕРАЛКА (экран)
 # ======================================================================
 @dp.message(Command("ref"))
 @dp.message(menu_filter("ref"))
@@ -1177,9 +1227,8 @@ async def referral_cmd(message: Message):
     await message.answer(t(lang, "ref_text", need=REF_FRIENDS_FOR_PREMIUM, reward=reward, reg=reg, active=active, status=status, link=ref_link),
                          parse_mode="HTML", reply_markup=kb, disable_web_page_preview=True)
 
-
 # ======================================================================
-#                                НАСТРОЙКИ
+#                              НАСТРОЙКИ
 # ======================================================================
 @dp.message(Command("store"))
 @dp.message(menu_filter("store"))
@@ -1189,13 +1238,11 @@ async def store_cmd(message: Message):
     mode = t(lang, "mode_steam" if u["only_steam"] else "mode_all")
     await message.answer(t(lang, "settings_text", mode=mode, region=region_name(region, lang)), parse_mode="HTML", reply_markup=settings_kb(u))
 
-
 async def refresh_settings_kb(callback: CallbackQuery):
     try:
         await callback.message.edit_reply_markup(reply_markup=settings_kb(get_user(callback.from_user.id)))
     except TelegramBadRequest:
         pass
-
 
 @dp.callback_query(F.data == "toggle_store")
 async def toggle_store_callback(callback: CallbackQuery):
@@ -1205,18 +1252,17 @@ async def toggle_store_callback(callback: CallbackQuery):
     await callback.answer(t(u["lang"] or "ru", "toast_store_steam" if new else "toast_store_all"))
     await refresh_settings_kb(callback)
 
-
 @dp.callback_query(F.data == "cycle_region")
 async def cycle_region_callback(callback: CallbackQuery):
     u = get_user(callback.from_user.id)
-    new = {"by": "ru", "ru": "kz", "kz": "by"}.get(u["region"] or "by", "by")
+    order = ["by", "ru", "kz", "ua"]
+    cur = u["region"] or "by"
+    new = order[(order.index(cur) + 1) % len(order)] if cur in order else "by"
     set_user_field(u["user_id"], "region", new)
     await callback.answer(t(u["lang"] or "ru", "toast_region", name=region_name(new, u["lang"] or "ru")))
     await refresh_settings_kb(callback)
 
-
 TOGGLES = {"toggle_free": "notify_free", "toggle_digest": "notify_digest", "toggle_sales": "notify_sales"}
-
 
 @dp.callback_query(F.data.in_(set(TOGGLES)))
 async def generic_toggle(callback: CallbackQuery):
@@ -1227,7 +1273,6 @@ async def generic_toggle(callback: CallbackQuery):
     await callback.answer(t(u["lang"] or "ru", f"toast_{field.split('_')[1]}_{'on' if new else 'off'}"))
     await refresh_settings_kb(callback)
 
-
 @dp.callback_query(F.data == "toggle_lang")
 async def toggle_lang_callback(callback: CallbackQuery):
     u = get_user(callback.from_user.id)
@@ -1237,9 +1282,8 @@ async def toggle_lang_callback(callback: CallbackQuery):
     await refresh_settings_kb(callback)
     await callback.message.answer(t(new, "lang_changed"), reply_markup=get_main_menu(new))
 
-
 # ======================================================================
-#                      ГРУППЫ: подписка чата на раздачи
+#                              ГРУППЫ
 # ======================================================================
 @dp.message(Command("subscribe"))
 async def group_subscribe(message: Message):
@@ -1259,7 +1303,6 @@ async def group_subscribe(message: Message):
     conn.close()
     await message.answer(t(lang, "grp_sub_ok"))
 
-
 @dp.message(Command("unsubscribe"))
 async def group_unsubscribe(message: Message):
     lang = guess_lang(message.from_user)
@@ -1276,9 +1319,8 @@ async def group_unsubscribe(message: Message):
     conn.close()
     await message.answer(t(lang, "grp_unsub_ok"))
 
-
 # ======================================================================
-#                          ПРЕМИУМ / PRO / ОПЛАТА
+#                              ПРЕМИУМ / ОПЛАТА
 # ======================================================================
 @dp.message(Command("buy"))
 @dp.message(Command("premium"))
@@ -1297,11 +1339,10 @@ async def premium_cmd(message: Message):
     else:
         status = t(lang, "status_free")
     text = t(lang, "prem_text", status=status, used=used, slots="∞" if tier != "free" else max_slots(u), free_slots=FREE_SLOTS,
-             free_h=FREE_CHECK_SECONDS // 3600, prem=PLANS["premium"]["stars"], pro=PLANS["pro_30"]["stars"],
-             mins=PRO_CHECK_SECONDS // 60, pct=int(SMART_DROP * 100))
+              free_h=FREE_CHECK_SECONDS // 3600, prem=PLANS["premium"]["stars"], pro=PLANS["pro_30"]["stars"],
+              mins=PRO_CHECK_SECONDS // 60, pct=int(SMART_DROP * 100))
     text += t(lang, "prem_disclaimer")
     await message.answer(text, parse_mode="HTML", reply_markup=plans_kb(lang, ref_eligible(uid), await get_sub_link()))
-
 
 @dp.callback_query(F.data.startswith("buy:"))
 async def buy_callback(callback: CallbackQuery):
@@ -1315,7 +1356,6 @@ async def buy_callback(callback: CallbackQuery):
     await bot.send_invoice(chat_id=callback.from_user.id, title=plan["title"], description=plan["desc"], payload=key,
                            provider_token="", currency="XTR", prices=[LabeledPrice(label=plan["title"], amount=plan["stars"])])
 
-
 @dp.pre_checkout_query()
 async def process_pre_checkout_query(q: PreCheckoutQuery):
     plan = PLANS.get(q.invoice_payload)
@@ -1323,7 +1363,6 @@ async def process_pre_checkout_query(q: PreCheckoutQuery):
         await bot.answer_pre_checkout_query(q.id, ok=True)
     else:
         await bot.answer_pre_checkout_query(q.id, ok=False, error_message="Тариф недоступен / Plan unavailable")
-
 
 @dp.message(F.successful_payment)
 async def process_successful_payment(message: Message):
@@ -1339,7 +1378,7 @@ async def process_successful_payment(message: Message):
         reply += "\n" + t(lang, "paid_premium")
     elif plan and plan["kind"] == "pro":
         cur = conn.execute("SELECT COALESCE(pro_until, 0) AS p FROM users WHERE user_id = ?", (uid,)).fetchone()["p"]
-        exp = getattr(sp, "subscription_expiration_date", None)  # подписка Stars: Telegram сам сообщает дату окончания периода
+        exp = getattr(sp, "subscription_expiration_date", None)
         new_until = max(cur, float(exp)) if exp else max(time.time(), cur) + plan["days"] * 86400
         conn.execute("UPDATE users SET pro_until = ? WHERE user_id = ?", (new_until, uid))
         reply += "\n" + t(lang, "paid_pro", date=fmt_date(new_until), mins=PRO_CHECK_SECONDS // 60)
@@ -1349,8 +1388,7 @@ async def process_successful_payment(message: Message):
     conn.close()
     await message.answer(reply, parse_mode="HTML", reply_markup=get_main_menu(lang))
     for admin in ADMIN_IDS:
-        await safe_send(admin, f"💰 user <code>{uid}</code>, {sp.invoice_payload}, {sp.total_amount} ⭐\ncharge: <code>{sp.telegram_payment_charge_id}</code>")
-
+        await safe_send(admin, f"💰 user {uid}, {sp.invoice_payload}, {sp.total_amount} ⭐\ncharge: {sp.telegram_payment_charge_id}")
 
 # ======================================================================
 #                              АДМИН-КОМАНДЫ
@@ -1359,12 +1397,12 @@ async def process_successful_payment(message: Message):
 async def admin_stats(message: Message):
     conn = get_conn()
     now = time.time()
-    q = lambda sql, *p: conn.execute(sql, p).fetchone()[0]
+    q = lambda sql, p=(): conn.execute(sql, p).fetchone()[0]
     text = (
-        "📊 <b>Статистика</b>\n"
-        f"Пользователей: {q('SELECT COUNT(*) FROM users')} (EN: {q(chr(83)+'ELECT COUNT(*) FROM users WHERE lang = ?', 'en')})\n"
-        f"Premium: {q('SELECT COUNT(*) FROM users WHERE is_premium = 1 OR COALESCE(premium_until,0) > ?', now)}\n"
-        f"Pro: {q('SELECT COUNT(*) FROM users WHERE COALESCE(pro_until,0) > ?', now)}\n"
+        "📊 Статистика\n"
+        f"Пользователей: {q('SELECT COUNT(*) FROM users')} (EN: {q('SELECT COUNT(*) FROM users WHERE lang = ?', ('en',))})\n"
+        f"Premium: {q('SELECT COUNT(*) FROM users WHERE is_premium = 1 OR COALESCE(premium_until,0) > ?', (now,))}\n"
+        f"Pro: {q('SELECT COUNT(*) FROM users WHERE COALESCE(pro_until,0) > ?', (now,))}\n"
         f"Игр в слежении: {q('SELECT COUNT(*) FROM tracked_games')}\n"
         f"Групп-подписчиков: {q('SELECT COUNT(*) FROM chats')}\n"
         f"Платежей: {q('SELECT COUNT(*) FROM payments')} на {q('SELECT COALESCE(SUM(stars),0) FROM payments')} ⭐\n"
@@ -1373,7 +1411,6 @@ async def admin_stats(message: Message):
     )
     conn.close()
     await message.answer(text, parse_mode="HTML")
-
 
 @dp.message(Command("broadcast"), F.from_user.id.in_(ADMIN_IDS))
 async def admin_broadcast(message: Message, command: CommandObject):
@@ -1388,7 +1425,6 @@ async def admin_broadcast(message: Message, command: CommandObject):
         await asyncio.sleep(0.05)
     await message.answer(f"✅ Доставлено: {sent}/{len(rows)}")
 
-
 @dp.message(Command("post_top"), F.from_user.id.in_(ADMIN_IDS))
 async def cmd_post_top(message: Message):
     if not CHANNEL_ID:
@@ -1398,16 +1434,19 @@ async def cmd_post_top(message: Message):
     await channel_top_deals()
     await message.answer(f"✅ Готово! Пост отправлен в {CHANNEL_ID}")
 
-      
+@dp.message(Command("test_digest"), F.from_user.id.in_(ADMIN_IDS))
+async def cmd_test_digest(message: Message):
+    await message.answer("⏳ Запускаю рассылку пятничного дайджеста...")
+    await weekly_digest()
+    await message.answer("✅ Дайджест разослан!")
+
 @dp.message(Command("sponsor"), F.from_user.id.in_(ADMIN_IDS))
 async def admin_sponsor(message: Message, command: CommandObject):
-    """Рекламная строка в рассылках раздач и сводках (только для Free; Premium/Pro без рекламы)."""
     if not command.args:
         await message.answer(f"Сейчас: {meta_get('sponsor') or '—'}\n/sponsor текст (HTML) или /sponsor off")
         return
     meta_set("sponsor", None if command.args.strip().lower() == "off" else command.args.strip())
     await message.answer("✅ Готово")
-
 
 @dp.message(Command("addsale"), F.from_user.id.in_(ADMIN_IDS))
 async def admin_addsale(message: Message, command: CommandObject):
@@ -1420,7 +1459,6 @@ async def admin_addsale(message: Message, command: CommandObject):
     conn.commit()
     conn.close()
     await message.answer("✅ Событие добавлено в календарь")
-
 
 @dp.message(Command("grant"), F.from_user.id.in_(ADMIN_IDS))
 async def admin_grant(message: Message, command: CommandObject):
@@ -1439,7 +1477,6 @@ async def admin_grant(message: Message, command: CommandObject):
     await message.answer(f"✅ Pro выдан {uid} на {days} дн.")
     await safe_send(uid, t(get_user(uid)["lang"] or "ru", "granted", days=days))
 
-
 @dp.message(Command("refund"), F.from_user.id.in_(ADMIN_IDS))
 async def admin_refund(message: Message, command: CommandObject):
     try:
@@ -1449,12 +1486,10 @@ async def admin_refund(message: Message, command: CommandObject):
     except Exception as e:
         await message.answer(f"❌ {e}\n/refund user_id charge_id")
 
-
 @dp.message(Command("backup"), F.from_user.id.in_(ADMIN_IDS))
 async def admin_backup(message: Message):
     path = await asyncio.to_thread(backup_db)
     await message.answer_document(FSInputFile(path), caption="💾 Бэкап БД")
-
 
 async def daily_backup():
     try:
@@ -1464,20 +1499,17 @@ async def daily_backup():
         log.exception("backup error")
         await alert_admins(f"backup: {e}")
 
-
 @dp.errors()
 async def on_error(event: ErrorEvent):
     log.exception("Необработанная ошибка", exc_info=event.exception)
     await alert_admins(f"{type(event.exception).__name__}: {event.exception}")
     return True
 
-
 # ======================================================================
-#                                  ЗАПУСК
+#                              ЗАПУСК
 # ======================================================================
 async def handle_root(request):
     return web.Response(text="Bot is alive!")
-
 
 async def start_web_server():
     app = web.Application()
@@ -1486,33 +1518,31 @@ async def start_web_server():
     await runner.setup()
     await web.TCPSite(runner, "0.0.0.0", int(os.environ.get("PORT", 8080))).start()
 
-
 async def main():
     global BOT_USERNAME
     init_db()
     await start_web_server()
     BOT_USERNAME = (await bot.get_me()).username
-
     for lang, code in (("ru", None), ("en", "en")):
         cmds = [BotCommand(command=c, description=t(lang, "cmd_" + c)) for c in
-                ("start", "add", "list", "top", "free", "regions", "premium", "ref", "support", "terms")]
+                ("start", "add", "list", "top", "free", "regions", "quiz", "premium", "ref", "support", "terms")]
         await bot.set_my_commands(cmds, language_code=code)
-
+    
     sch = AsyncIOScheduler(timezone="UTC")
     opts = dict(max_instances=1, coalesce=True)
     sch.add_job(check_prices, "interval", seconds=FREE_CHECK_SECONDS, kwargs={"mode": "regular"}, **opts)
     sch.add_job(check_prices, "interval", seconds=PRO_CHECK_SECONDS, kwargs={"mode": "pro"}, **opts)
     sch.add_job(check_freebies, "interval", seconds=1800, **opts)
-    sch.add_job(weekly_digest, "cron", day_of_week="sun", hour=9, minute=0, **opts)       # воскр. 12:00 МСК
+    sch.add_job(weekly_digest, "cron", day_of_week="fri", hour=15, minute=0, **opts)       # пятница 18:00 МСК
     sch.add_job(check_sales, "cron", hour=9, minute=5, **opts)
     sch.add_job(sync_wishlists, "cron", hour=3, minute=0, **opts)
     sch.add_job(channel_top_deals, "cron", hour=10, minute=0, **opts)
     sch.add_job(daily_backup, "cron", hour=2, minute=0, **opts)
     sch.start()
-    asyncio.create_task(check_freebies())  # первый запуск: запоминаем текущие раздачи без рассылки
+    
+    asyncio.create_task(check_freebies())
     log.info("Бот @%s запущен", BOT_USERNAME)
     await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
-
 
 if __name__ == "__main__":
     asyncio.run(main())
