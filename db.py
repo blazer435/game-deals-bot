@@ -90,10 +90,11 @@ def init_db():
             '''CREATE TABLE IF NOT EXISTS users (
                 user_id BIGINT PRIMARY KEY, is_premium INTEGER DEFAULT 0, total_added INTEGER DEFAULT 0,
                 only_steam INTEGER DEFAULT 0, bonus_slots INTEGER DEFAULT 0, referred_by BIGINT,
-                region TEXT DEFAULT 'kz', premium_until DOUBLE PRECISION DEFAULT 0,
+                region TEXT DEFAULT 'by', premium_until DOUBLE PRECISION DEFAULT 0,
                 pro_until DOUBLE PRECISION DEFAULT 0, notify_free INTEGER DEFAULT 1,
                 notify_digest INTEGER DEFAULT 1, notify_sales INTEGER DEFAULT 1,
-                lang TEXT DEFAULT 'ru', trial_used INTEGER DEFAULT 0, steam_profile TEXT
+                lang TEXT DEFAULT 'ru', trial_used INTEGER DEFAULT 0, steam_profile TEXT,
+                quiz_xp INTEGER DEFAULT 0, quiz_streak INTEGER DEFAULT 0, quiz_best INTEGER DEFAULT 0
             )''',
             "CREATE TABLE IF NOT EXISTS sent_freebies (deal_id TEXT PRIMARY KEY)",
             '''CREATE TABLE IF NOT EXISTS referrals (
@@ -109,6 +110,9 @@ def init_db():
             'CREATE TABLE IF NOT EXISTS sales (id SERIAL PRIMARY KEY, name TEXT, start TEXT, "end" TEXT)',
             "CREATE TABLE IF NOT EXISTS sale_notified (key TEXT PRIMARY KEY)",
             "CREATE TABLE IF NOT EXISTS wishlist_ignored (user_id BIGINT, steam_app_id TEXT, PRIMARY KEY (user_id, steam_app_id))",
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS quiz_xp INTEGER DEFAULT 0",
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS quiz_streak INTEGER DEFAULT 0",
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS quiz_best INTEGER DEFAULT 0",
             "CREATE INDEX IF NOT EXISTS idx_tg_user ON tracked_games(user_id)",
             "CREATE INDEX IF NOT EXISTS idx_tg_app ON tracked_games(steam_app_id)",
             "CREATE INDEX IF NOT EXISTS idx_ref_referrer ON referrals(referrer_id)",
@@ -143,7 +147,7 @@ def init_db():
         "ALTER TABLE users ADD COLUMN only_steam INTEGER DEFAULT 0",
         "ALTER TABLE users ADD COLUMN bonus_slots INTEGER DEFAULT 0",
         "ALTER TABLE users ADD COLUMN referred_by INTEGER",
-        "ALTER TABLE users ADD COLUMN region TEXT DEFAULT 'kz'",
+        "ALTER TABLE users ADD COLUMN region TEXT DEFAULT 'by'",
         "ALTER TABLE users ADD COLUMN premium_until REAL DEFAULT 0",
         "ALTER TABLE users ADD COLUMN pro_until REAL DEFAULT 0",
         "ALTER TABLE users ADD COLUMN notify_free INTEGER DEFAULT 1",
@@ -152,6 +156,9 @@ def init_db():
         "ALTER TABLE users ADD COLUMN lang TEXT DEFAULT 'ru'",
         "ALTER TABLE users ADD COLUMN trial_used INTEGER DEFAULT 0",
         "ALTER TABLE users ADD COLUMN steam_profile TEXT",
+        "ALTER TABLE users ADD COLUMN quiz_xp INTEGER DEFAULT 0",
+        "ALTER TABLE users ADD COLUMN quiz_streak INTEGER DEFAULT 0",
+        "ALTER TABLE users ADD COLUMN quiz_best INTEGER DEFAULT 0",
         "ALTER TABLE tracked_games ADD COLUMN steam_app_id TEXT",
         "ALTER TABLE tracked_games ADD COLUMN buy_url TEXT",
         "ALTER TABLE tracked_games ADD COLUMN hist_low REAL",
@@ -163,6 +170,7 @@ def init_db():
             c.execute(q)
         except sqlite3.OperationalError:
             pass
+            
     c.execute("CREATE INDEX IF NOT EXISTS idx_tg_user ON tracked_games(user_id)")
     c.execute("CREATE INDEX IF NOT EXISTS idx_tg_app ON tracked_games(steam_app_id)")
     c.execute("CREATE INDEX IF NOT EXISTS idx_ref_referrer ON referrals(referrer_id)")
@@ -227,7 +235,6 @@ def meta_set(key: str, value):
 
 
 def list_sales():
-    """Встроенный календарь + события, добавленные админом. -> [{'ru','en','start','end'}]"""
     result = [dict(s) for s in SALES]
     conn = get_conn()
     for r in conn.execute("SELECT name, start, end FROM sales"):
@@ -244,6 +251,7 @@ def list_sales():
 # ----------------------------- бэкап -----------------------------
 def backup_db(keep: int = 7) -> str:
     os.makedirs(BACKUP_DIR, exist_ok=True)
+    
     if DATABASE_URL:
         path = os.path.join(BACKUP_DIR, time.strftime("games-%Y%m%d-%H%M%S.json"))
         conn = get_conn()
@@ -264,6 +272,7 @@ def backup_db(keep: int = 7) -> str:
             src.close()
             dst.close()
         files = sorted(glob.glob(os.path.join(BACKUP_DIR, "games-*.db")))
+        
     for old in files[:-keep]:
         try:
             os.remove(old)
