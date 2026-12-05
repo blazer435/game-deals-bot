@@ -419,7 +419,7 @@ _TOP_CACHE = {}
 
 async def fetch_top_deals(region: str = "by"):
     cached = _TOP_CACHE.get(region)
-    if cached and time.time() - cached[0] < 1800 and len(cached[1]) >= 8:
+    if cached and time.time() - cached[0] < 1800 and len(cached[1]) >= 6:
         return random.sample(cached[1], min(8, len(cached[1])))
 
     async with new_session() as session:
@@ -474,9 +474,10 @@ async def fetch_top_deals(region: str = "by"):
 
         results = [r for r in await asyncio.gather(*(one(a, d) for a, d in apps)) if r]
 
-        # Запасной и дополнительный пул из Steam Store (сразу 50+ игр со скидками)
+        # Запасной пул из Steam Store (Top Sellers со скидкой)
         if len(results) < 12:
-            srch = await get_json(session, "https://steampowered.com", {
+            srch_url = "https://steampowered.com" + "/search/results/"
+            srch = await get_json(session, srch_url, {
                 "query": "", "start": random.choice([0, 25, 50]), "count": 40,
                 "specials": 1, "filter": "topsellers", "cc": _region_cc(region), "l": "russian", "json": 1
             })
@@ -486,7 +487,7 @@ async def fetch_top_deals(region: str = "by"):
                 if m and m.group(1) not in seen:
                     seen.add(m.group(1))
                     extra_ids.append(m.group(1))
-            for aid in extra_ids[:20]:
+            for aid in extra_ids[:15]:
                 det = await get_steam_details(session, aid, region)
                 if det and det["final"] and det["final"] > 0 and det["discount"] >= 30:
                     results.append({
@@ -498,8 +499,27 @@ async def fetch_top_deals(region: str = "by"):
                         "url": steam_link(aid),
                     })
 
+        # Второй запасной источник Steam (featuredcategories)
+        if not results:
+            feat_url = "https://steampowered.com" + "/api/featuredcategories"
+            feat = await get_json(session, feat_url, {"cc": _region_cc(region), "l": "russian"})
+            for it in ((feat or {}).get("specials") or {}).get("items") or []:
+                disc = int(it.get("discount_percent") or 0)
+                final = round((it.get("final_price") or 0) / 100.0, 2)
+                initial = round((it.get("original_price") or 0) / 100.0, 2)
+                aid = str(it.get("id") or "")
+                if aid and disc >= 30 and final > 0:
+                    results.append({
+                        "title": it.get("name", ""),
+                        "final": final,
+                        "initial": initial,
+                        "discount": disc,
+                        "app_id": aid,
+                        "url": steam_link(aid),
+                    })
+
     strong = [r for r in results if r["discount"] >= 45]
-    pool = strong if len(strong) >= 10 else results
+    pool = strong if len(strong) >= 8 else results
     if pool:
         _TOP_CACHE[region] = (time.time(), pool)
         return random.sample(pool, min(8, len(pool)))
