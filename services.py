@@ -416,18 +416,24 @@ async def compare_regions(app_id: str):
 # ----------------------------- топ скидок и подборки -----------------------------
 _TOP_CACHE = {}
 
-
-async def fetch_top_deals(region: str = "by"):
+ async def fetch_top_deals(region: str = "by"):
     cached = _TOP_CACHE.get(region)
-    if cached and time.time() - cached[0] < 1800 and len(cached[1]) >= 6:
-        return random.sample(cached[1], min(8, len(cached[1])))
+    if cached and time.time() - cached[0] < 1800 and len(cached[1]) >= 16:
+        return random.sample(cached[1], 8)
 
     async with new_session() as session:
+        page = random.randint(0, 3)
         data = await get_json(session, f"{CHEAPSHARK}/deals", {
-            "storeID": "1", "onSale": 1, "sortBy": "DealRating", "steamRating": 80, "pageSize": 60
+            "storeID": "1",
+            "onSale": 1,
+            "sortBy": random.choice(["DealRating", "Savings", "Metacritic"]),
+            "steamRating": 75,
+            "pageNumber": page,
+            "pageSize": 60,
         })
         if not isinstance(data, list):
             data = []
+        random.shuffle(data)
 
         apps, seen = [], set()
         for d in data:
@@ -438,7 +444,7 @@ async def fetch_top_deals(region: str = "by"):
             if len(apps) >= 35:
                 break
 
-        sem = asyncio.Semaphore(3)
+        sem = asyncio.Semaphore(4)
 
         async def one(aid, d):
             async with sem:
@@ -474,12 +480,18 @@ async def fetch_top_deals(region: str = "by"):
 
         results = [r for r in await asyncio.gather(*(one(a, d) for a, d in apps)) if r]
 
-        # Запасной пул из Steam Store (Top Sellers со скидкой)
-        if len(results) < 12:
+        # Дополнительный широкий пул из Steam Store (100+ хитов со скидками)
+        if len(results) < 16:
             srch_url = "https://steampowered.com" + "/search/results/"
             srch = await get_json(session, srch_url, {
-                "query": "", "start": random.choice([0, 25, 50]), "count": 40,
-                "specials": 1, "filter": "topsellers", "cc": _region_cc(region), "l": "russian", "json": 1
+                "query": "",
+                "start": random.choice([0, 25, 50, 75, 100]),
+                "count": 40,
+                "specials": 1,
+                "filter": "topsellers",
+                "cc": _region_cc(region),
+                "l": "russian",
+                "json": 1,
             })
             extra_ids = []
             for it in (srch or {}).get("items") or []:
@@ -487,6 +499,7 @@ async def fetch_top_deals(region: str = "by"):
                 if m and m.group(1) not in seen:
                     seen.add(m.group(1))
                     extra_ids.append(m.group(1))
+            random.shuffle(extra_ids)
             for aid in extra_ids[:15]:
                 det = await get_steam_details(session, aid, region)
                 if det and det["final"] and det["final"] > 0 and det["discount"] >= 30:
@@ -499,7 +512,7 @@ async def fetch_top_deals(region: str = "by"):
                         "url": steam_link(aid),
                     })
 
-        # Второй запасной источник Steam (featuredcategories)
+        # Запасной источник Steam (featuredcategories)
         if not results:
             feat_url = "https://steampowered.com" + "/api/featuredcategories"
             feat = await get_json(session, feat_url, {"cc": _region_cc(region), "l": "russian"})
@@ -518,11 +531,9 @@ async def fetch_top_deals(region: str = "by"):
                         "url": steam_link(aid),
                     })
 
-    strong = [r for r in results if r["discount"] >= 45]
-    pool = strong if len(strong) >= 8 else results
-    if pool:
-        _TOP_CACHE[region] = (time.time(), pool)
-        return random.sample(pool, min(8, len(pool)))
+    if results:
+        _TOP_CACHE[region] = (time.time(), results)
+        return random.sample(results, min(8, len(results)))
     return []
 
 
