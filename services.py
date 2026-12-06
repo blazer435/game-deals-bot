@@ -416,7 +416,7 @@ async def compare_regions(app_id: str):
 # ----------------------------- топ скидок и подборки -----------------------------
 _TOP_CACHE = {}
 
- async def fetch_top_deals(region: str = "by"):
+async def fetch_top_deals(region: str = "by"):
     cached = _TOP_CACHE.get(region)
     if cached and time.time() - cached[0] < 1800 and len(cached[1]) >= 16:
         return random.sample(cached[1], 8)
