@@ -69,7 +69,7 @@ def get_conn():
         dsn = DATABASE_URL
         if "sslmode=" not in dsn:
             dsn += ("&" if "?" in dsn else "?") + "sslmode=require"
-        return _PgConnWrap(psycopg2.connect(dsn, connect_timeout=10))
+        return _PgConnWrap(psycopg2.connect(dsn, connect_timeout=30))
     conn = sqlite3.connect(DB_PATH, timeout=15)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
