@@ -1021,16 +1021,25 @@ async def channel_top_deals():
         deals = await svc.fetch_top_deals("by")
         if deals:
             short_deals = deals[:6]
-            top = short_deals[0]
             photo = None
-            if top.get("app_id"):
+            for item in short_deals:
+                aid = item.get("app_id")
+                if not aid:
+                    continue
                 photo = await svc.render_card(
-                    top["app_id"],
-                    format_price(top["final"], "by"),
-                    format_price(top["initial"], "by"),
-                    top["discount"],
+                    aid,
+                    format_price(item["final"], "by"),
+                    format_price(item["initial"], "by"),
+                    item["discount"],
                     "Steam",
-                ) or steam_header_url(top["app_id"])
+                )
+                if photo:
+                    break
+            if not photo:
+                for item in short_deals:
+                    if item.get("app_id"):
+                        photo = steam_header_url(item["app_id"])
+                        break
             caption = deals_list_text(CHANNEL_LANG, "by", short_deals) + f"\n🤖 @{BOT_USERNAME}"
             await post_channel(caption[:1020], photo=photo)
     except Exception as e:
@@ -1432,9 +1441,9 @@ async def cmd_post_top(message: Message):
     if not CHANNEL_ID:
         await message.answer("⚠️ Переменная CHANNEL_ID не задана в настройках Render!")
         return
-    await message.answer("⏳ Публикую топ скидок в канал...")
+    await message.answer(f"⏳ Публикую топ скидок в {CHANNEL_ID}...")
     await channel_top_deals()
-    await message.answer(f"✅ Готово! Пост отправлен в {CHANNEL_ID}")
+    await message.answer(f"✅ Готово! Проверь канал {CHANNEL_ID}")
 
 @dp.message(Command("test_digest"), F.from_user.id.in_(ADMIN_IDS))
 async def cmd_test_digest(message: Message):
