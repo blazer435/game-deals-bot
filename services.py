@@ -480,25 +480,26 @@ async def fetch_top_deals(region: str = "by"):
 
         results = [r for r in await asyncio.gather(*(one(a, d) for a, d in apps)) if r]
 
-        # Запасной широкий пул из Steam Store (сразу со случайной страницы 0..150)
+        # Запасной широкий пул из Steam Store (парсим app_id из results_html)
         if len(results) < 16:
             srch_url = "https://steampowered.com" + "/search/results/"
             srch = await get_json(session, srch_url, {
                 "query": "",
-                "start": random.choice([0, 25, 50, 75, 100, 125, 150]),
+                "start": random.choice([0, 25, 50, 75, 100, 125]),
                 "count": 50,
                 "specials": 1,
                 "filter": "topsellers",
                 "cc": _region_cc(region),
                 "l": "russian",
-                "json": 1,
+                "infinite": 1,
             })
+            html_blob = (srch or {}).get("results_html") or ""
             extra_ids = []
-            for it in (srch or {}).get("items") or []:
-                m = re.search(r"/app/(\d+)/", it.get("logo") or "")
-                if m and m.group(1) not in seen:
-                    seen.add(m.group(1))
-                    extra_ids.append(m.group(1))
+            for m in re.finditer(r'data-ds-appid="(\d+)"', html_blob):
+                aid = m.group(1)
+                if aid not in seen:
+                    seen.add(aid)
+                    extra_ids.append(aid)
             random.shuffle(extra_ids)
             for aid in extra_ids[:20]:
                 det = await get_steam_details(session, aid, region)
