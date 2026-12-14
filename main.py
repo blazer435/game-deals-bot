@@ -61,19 +61,24 @@ def channel_url() -> str:
     if not CHANNEL_ID:
         return "https://t.me"
     if CHANNEL_ID.startswith("@"):
-        return f"https://t.me{CHANNEL_ID[1:]}"
+        return f"https://t.me{CHANNEL_ID[1:].strip()}"
     return "https://t.me"
 
-async def is_channel_sub(user_id: int) -> bool:
+async def is_channel_sub(user_id: int, force: bool = False) -> bool:
     if user_id in ADMIN_IDS:
         return True
     if not CHANNEL_ID:
         logging.warning("CHANNEL_ID не задан в Render!")
         return False
-    try:
+    now = time.time()
+    if not force and user_id in SUB_CACHE and now - SUB_CACHE[user_id][1] < 300:
+        return SUB_CACHE[user_id][0]
+        try:
         member = await bot.get_chat_member(chat_id=CHANNEL_ID.strip(), user_id=user_id)
+        ok = member.status in ("member", "administrator", "creator")
+        SUB_CACHE[user_id] = (ok, now)
         logging.info(f"Статус подписки {user_id} в {CHANNEL_ID}: {member.status}")
-        return member.status in ("member", "administrator", "creator")
+        return ok
     except Exception as e:
         logging.error(f"Ошибка get_chat_member ({CHANNEL_ID}, {user_id}): {e}")
         return False
@@ -1659,8 +1664,6 @@ async def main():
     
     sch = AsyncIOScheduler(timezone="UTC")
     opts = dict(max_instances=1, coalesce=True)
-    sch.add_job(check_prices, "interval", seconds=FREE_CHECK_SECONDS, kwargs={"mode": "regular"}, **opts)
-    sch.add_job(check_prices, "interval", seconds=PRO_CHECK_SECONDS, kwargs={"mode": "pro"}, **opts)
     sch.add_job(check_prices, "interval", seconds=FREE_CHECK_SECONDS, kwargs={"mode": "regular"}, **opts)
     sch.add_job(check_prices, "interval", seconds=PREMIUM_CHECK_SECONDS, kwargs={"mode": "premium"}, **opts)
     sch.add_job(check_prices, "interval", seconds=PRO_CHECK_SECONDS, kwargs={"mode": "pro"}, **opts)
