@@ -1590,10 +1590,16 @@ async def admin_grant(message: Message, command: CommandObject):
         uid_s, days_s = (command.args or "").split()
         uid, days = int(uid_s), int(days_s)
     except ValueError:
-        await message.answer("/grant user_id дни")
+        await message.answer("/grant user_id дни (0 = сбросить до Free)")
         return
     get_user(uid)
     conn = get_conn()
+    if days <= 0:
+        conn.execute("UPDATE users SET pro_until = 0, premium_until = 0, is_premium = 0 WHERE user_id = ?", (uid,))
+        conn.commit()
+        conn.close()
+        await message.answer(f"✅ Тариф пользователя {uid} сброшен до Free.")
+        return
     cur = conn.execute("SELECT COALESCE(pro_until, 0) AS p FROM users WHERE user_id = ?", (uid,)).fetchone()["p"]
     conn.execute("UPDATE users SET pro_until = ? WHERE user_id = ?", (max(time.time(), cur) + days * 86400, uid))
     conn.commit()
