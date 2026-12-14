@@ -64,6 +64,7 @@ def channel_url() -> str:
         return f"https://t.me{CHANNEL_ID[1:].strip()}"
     return "https://t.me"
 
+
 async def is_channel_sub(user_id: int, force: bool = False) -> bool:
     if user_id in ADMIN_IDS:
         return True
@@ -73,7 +74,7 @@ async def is_channel_sub(user_id: int, force: bool = False) -> bool:
     now = time.time()
     if not force and user_id in SUB_CACHE and now - SUB_CACHE[user_id][1] < 300:
         return SUB_CACHE[user_id][0]
-        try:
+    try:
         member = await bot.get_chat_member(chat_id=CHANNEL_ID.strip(), user_id=user_id)
         ok = member.status in ("member", "administrator", "creator")
         SUB_CACHE[user_id] = (ok, now)
@@ -83,11 +84,13 @@ async def is_channel_sub(user_id: int, force: bool = False) -> bool:
         logging.error(f"Ошибка get_chat_member ({CHANNEL_ID}, {user_id}): {e}")
         return False
 
+
 def sub_kb(lang: str, check_data: str = "check_sub:menu") -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text=t(lang, "sub_btn_channel"), url=channel_url())],
         [btn(t(lang, "sub_btn_check"), check_data)],
     ])
+
 
 @dp.callback_query(F.data.startswith("check_sub:"))
 async def check_sub_cb(callback: CallbackQuery):
@@ -100,7 +103,6 @@ async def check_sub_cb(callback: CallbackQuery):
     target = callback.data.split(":", 1)[1]
     if target == "top":
         await _send_deals_collection(callback.message, "top", uid_override=uid)
-esc = html.escape
 
 class AddGameStates(StatesGroup):
     waiting_for_title = State()
