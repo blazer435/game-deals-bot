@@ -103,6 +103,10 @@ async def check_sub_cb(callback: CallbackQuery):
     target = callback.data.split(":", 1)[1]
     if target == "top":
         await _send_deals_collection(callback.message, "top", uid_override=uid)
+    if target == "top":
+        await _send_deals_collection(callback.message, "top", uid_override=uid)
+
+esc = html.escape
 
 class AddGameStates(StatesGroup):
     waiting_for_title = State()
