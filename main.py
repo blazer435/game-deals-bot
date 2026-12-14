@@ -23,10 +23,14 @@ from aiogram.types import (BotCommand, BufferedInputFile, CallbackQuery, ErrorEv
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
 import services as svc
-from config import (ADMIN_IDS, BOT_TOKEN, CHANNEL_ID, CHANNEL_LANG, FREE_CHECK_SECONDS, FREE_SLOTS, PLANS,
-                    PRO_CHECK_SECONDS, QUIZ_STREAK_FOR_PREMIUM, REF_FRIENDS_FOR_PREMIUM, REF_PREMIUM_DAYS, REGIONS,
-                    SENTRY_DSN, SMART_DROP, SYNC_MAX_NEW_PER_RUN, TRIAL_DAYS, WISHLIST_MAX_IMPORT, format_price,
-                    steam_header_url, steam_link)
+from config import (
+    ADMIN_IDS, BOT_TOKEN, CHANNEL_ID, CHANNEL_LANG, FREE_CHECK_SECONDS, FREE_SLOTS, PLANS,
+    PREMIUM_CHECK_SECONDS, PREMIUM_SLOTS, PRO_CHECK_SECONDS, QUIZ_DAILY_FREE, QUIZ_DAILY_SUB,
+    QUIZ_STREAK_FOR_PREMIUM, REF_FRIENDS_FOR_PREMIUM, REF_PREMIUM_DAYS, REGIONS,
+    SENTRY_DSN, SLOT_COOLDOWN_FREE_H, SLOT_COOLDOWN_SUB_H, SMART_DROP, SUB_BONUS_SLOTS,
+    SYNC_MAX_NEW_PER_RUN, TOP_FREE_LIMIT, TRIAL_DAYS, WISHLIST_MAX_IMPORT, format_price,
+    steam_header_url, steam_link
+)
 from db import (backup_db, fmt_date, get_conn, get_tier, get_user, init_db, list_sales, max_slots, meta_get, meta_set,
                 set_user_field)
 from i18n import ALL_BUTTONS, BTN_TEXTS, t
@@ -51,6 +55,47 @@ PAGE_SIZE = 8
 LAST_MANUAL_REFRESH, LAST_SUPPORT, SUPPORT_MAP, LAST_ADMIN_ALERT = {}, {}, {}, {}
 QUIZ_ROUNDS = {}
 SUB_LINK = {"ts": 0.0, "url": None}
+SUB_CACHE = {}
+
+def channel_url() -> str:
+    if not CHANNEL_ID:
+        return "https://t.me"
+    if CHANNEL_ID.startswith("@"):
+        return f"https://t.me{CHANNEL_ID[1:]}"
+    return "https://t.me"
+
+async def is_channel_sub(user_id: int, force: bool = False) -> bool:
+    if not CHANNEL_ID or user_id in ADMIN_IDS:
+        return True
+    now = time.time()
+    cached = SUB_CACHE.get(user_id)
+    if not force and cached and now - cached[0] < 300:
+        return cached[1]
+    try:
+        m = await bot.get_chat_member(CHANNEL_ID, user_id)
+        ok = m.status in ("member", "administrator", "creator")
+    except Exception:
+        ok = True
+    SUB_CACHE[user_id] = (now, ok)
+    return ok
+
+def sub_kb(lang: str, check_data: str = "check_sub:menu") -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text=t(lang, "sub_btn_channel"), url=channel_url())],
+        [btn(t(lang, "sub_btn_check"), check_data)],
+    ])
+
+@dp.callback_query(F.data.startswith("check_sub:"))
+async def check_sub_cb(callback: CallbackQuery):
+    uid = callback.from_user.id
+    lang = get_user(uid)["lang"] or "ru"
+    if not await is_channel_sub(uid, force=True):
+        await callback.answer(t(lang, "sub_no_toast"), show_alert=True)
+        return
+    await callback.answer(t(lang, "sub_ok_toast"), show_alert=True)
+    target = callback.data.split(":", 1)[1]
+    if target == "top":
+        await _send_deals_collection(callback.message, "top", uid_override=uid)
 esc = html.escape
 
 class AddGameStates(StatesGroup):
@@ -214,7 +259,8 @@ async def get_sub_link():
 
 def plans_kb(lang: str, eligible_ref: bool, sub_url) -> InlineKeyboardMarkup:
     rows = [
-        [btn(t(lang, "btn_plan_premium", stars=PLANS["premium"]["stars"]), "buy:premium")],
+        [btn(t(lang, "btn_plan_prem30", stars=PLANS["prem_30"]["stars"]), "buy:prem_30")],
+        [btn(t(lang, "btn_plan_prem90", stars=PLANS["prem_90"]["stars"]), "buy:prem_90")],
         [btn(t(lang, "btn_plan_pro30", stars=PLANS["pro_30"]["stars"]), "buy:pro_30")],
         [btn(t(lang, "btn_plan_pro365", stars=PLANS["pro_365"]["stars"]), "buy:pro_365")],
     ]
@@ -223,8 +269,8 @@ def plans_kb(lang: str, eligible_ref: bool, sub_url) -> InlineKeyboardMarkup:
     if sub_url:
         rows.append([InlineKeyboardButton(text=t(lang, "btn_plan_sub", stars=PLANS["pro_sub"]["stars"]), url=sub_url)])
     rows.append([
-        btn(t(lang, "btn_donate", stars=PLANS["donate_50"]["stars"]), "buy:donate_50"),
-        btn(t(lang, "btn_donate", stars=PLANS["donate_250"]["stars"]), "buy:donate_250")
+        btn(t(lang, "btn_donate", stars=PLANS["donate_15"]["stars"]), "buy:donate_15"),
+        btn(t(lang, "btn_donate", stars=PLANS["donate_50"]["stars"]), "buy:donate_50")
     ])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -307,11 +353,19 @@ async def process_add_game(message: Message, user_id: int, game_title: str, targ
                         steam_header_url(sid) or None, card_kb(lang, sid, offer.name, price_fmt))
         return
 
+        is_sub = await is_channel_sub(user_id)
     count = conn.execute("SELECT COUNT(*) AS c FROM tracked_games WHERE user_id = ?", (user_id,)).fetchone()["c"]
-    limit = max_slots(u)
+    limit = max_slots(u, is_sub=is_sub)
     if count >= limit:
         conn.close()
-        await message.answer(t(lang, "slots_full", count=count, limit=limit), parse_mode="HTML", reply_markup=menu)
+        cd_rem = max(0, int((u["slot_cooldown_until"] or 0) - time.time()))
+        cd_txt = t(lang, "slot_cooldown_note", hours=cd_rem // 3600, mins=(cd_rem % 3600) // 60) if cd_rem > 0 else ""
+        if tier == "free" and not is_sub and CHANNEL_ID:
+            msg_txt = t(lang, "slots_full_sub", count=count, limit=limit, cd=cd_txt,
+                        bonus=SUB_BONUS_SLOTS, new_limit=limit + SUB_BONUS_SLOTS + (1 if cd_rem > 0 else 0))
+            await message.answer(msg_txt, parse_mode="HTML", reply_markup=sub_kb(lang))
+        else:
+            await message.answer(t(lang, "slots_full", count=count, limit=limit) + cd_txt, parse_mode="HTML", reply_markup=menu)
         return
 
     conn.execute(
@@ -706,12 +760,17 @@ async def list_page_callback(callback: CallbackQuery):
 async def delete_game_callback(callback: CallbackQuery):
     _, rowid, page = callback.data.split(":")
     uid = callback.from_user.id
-    lang = get_user(uid)["lang"] or "ru"
+    u = get_user(uid)
+    lang, tier = u["lang"] or "ru", get_tier(u)
     conn = get_conn()
     row = conn.execute("SELECT steam_app_id FROM tracked_games WHERE rowid = ? AND user_id = ?", (int(rowid), uid)).fetchone()
     if row and row["steam_app_id"]:
         conn.execute("INSERT OR IGNORE INTO wishlist_ignored (user_id, steam_app_id) VALUES (?, ?)", (uid, row["steam_app_id"]))
     conn.execute("DELETE FROM tracked_games WHERE rowid = ? AND user_id = ?", (int(rowid), uid))
+    if tier == "free":
+        is_sub = await is_channel_sub(uid)
+        cd_hours = SLOT_COOLDOWN_SUB_H if is_sub else SLOT_COOLDOWN_FREE_H
+        conn.execute("UPDATE users SET slot_cooldown_until = ? WHERE user_id = ?", (time.time() + cd_hours * 3600, uid))
     conn.commit()
     conn.close()
     await callback.answer(t(lang, "game_deleted"))
@@ -750,7 +809,17 @@ async def notify_drop(uid, lang, name, sid, new_price, last_price, target, store
 async def check_prices(mode: str = "regular"):
     try:
         log.info("Проверка цен (%s)...", mode)
-        cond = "COALESCE(u.pro_until, 0) > ?" if mode == "pro" else "COALESCE(u.pro_until, 0) <= ?"
+        if mode == "pro":
+            cond = "COALESCE(u.pro_until, 0) > ?"
+            params = (time.time(),)
+        elif mode == "premium":
+            cond = "(COALESCE(u.is_premium, 0) = 1 OR COALESCE(u.premium_until, 0) > ?) AND COALESCE(u.pro_until, 0) <= ?"
+            now = time.time()
+            params = (now, now)
+        else:
+            cond = "COALESCE(u.is_premium, 0) = 0 AND COALESCE(u.premium_until, 0) <= ? AND COALESCE(u.pro_until, 0) <= ?"
+            now = time.time()
+            params = (now, now)       
         conn = get_conn()
         rows = conn.execute(
             f'''SELECT t.rowid AS rid, t.user_id, t.game_id, t.game_name, t.target_price, t.current_price, t.steam_app_id,
@@ -758,7 +827,7 @@ async def check_prices(mode: str = "regular"):
             COALESCE(u.only_steam, 0) AS only_steam, COALESCE(u.region, 'by') AS region, COALESCE(u.lang, 'ru') AS lang,
             COALESCE(u.is_premium, 0) AS is_premium, COALESCE(u.premium_until, 0) AS premium_until,
             COALESCE(u.pro_until, 0) AS pro_until
-            FROM tracked_games t LEFT JOIN users u ON t.user_id = u.user_id WHERE {cond}''', (time.time(),)).fetchall()
+            FROM tracked_games t LEFT JOIN users u ON t.user_id = u.user_id WHERE {cond}''', params).fetchall()
         conn.close()
         results = {}
         for r in rows:
@@ -852,8 +921,9 @@ def deals_list_text(lang: str, region: str, deals, head_key: str = "top_head") -
             text += f"• {esc(d['title'])}\n   {format_price(d['final'], region)} · {a(d['url'], t(lang, 'open'))}\n\n"
     return text
 
-async def _send_deals_collection(message: Message, kind: str):
-    lang, region = user_ctx(message)
+async def _send_deals_collection(message: Message, kind: str, uid_override: int = None):
+    uid = uid_override or message.from_user.id
+    lang, region = user_ctx(message) if not uid_override else (get_user(uid)["lang"] or "ru", get_user(uid)["region"] or "by")
     load_key = {"top": "top_loading", "coop": "coop_loading", "lowpc": "lowpc_loading"}[kind]
     head_key = {"top": "top_head", "coop": "coop_head", "lowpc": "lowpc_head"}[kind]
     await message.answer(t(lang, load_key))
@@ -861,9 +931,22 @@ async def _send_deals_collection(message: Message, kind: str):
     if not deals:
         await message.answer(t(lang, "top_fail"))
         return
-    buttons = [[btn(t(lang, "btn_track", title=d["title"][:24]), f"qadd:{d['app_id']}")] for d in deals] if is_private(message) else []
-    await message.answer(deals_list_text(lang, region, deals, head_key) + (t(lang, "top_foot") if buttons else ""),
-                         parse_mode="HTML",
+
+    locked_count = 0
+    if kind == "top" and (is_private(message) or uid_override):
+        u = get_user(uid)
+        if get_tier(u) == "free" and not await is_channel_sub(uid):
+            locked_count = max(0, len(deals) - TOP_FREE_LIMIT)
+            deals = deals[:TOP_FREE_LIMIT]
+
+    buttons = [[btn(t(lang, "btn_track", title=d["title"][:24]), f"qadd:{d['app_id']}")] for d in deals] if (is_private(message) or uid_override) else []
+    body = deals_list_text(lang, region, deals, head_key) + (t(lang, "top_foot") if buttons else "")
+    if locked_count > 0:
+        body += t(lang, "top_sub_lock", hidden=locked_count)
+        buttons.append([InlineKeyboardButton(text=t(lang, "sub_btn_channel"), url=channel_url())])
+        buttons.append([btn(t(lang, "sub_btn_check"), "check_sub:top")])
+
+    await message.answer(body, parse_mode="HTML",
                          reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons) if buttons else None,
                          disable_web_page_preview=True)
 
@@ -892,7 +975,22 @@ async def quick_add_from_top_callback(callback: CallbackQuery):
 # ======================================================================
 async def _send_quiz_round(chat_id: int, user_id: int):
     u = get_user(user_id)
-    lang = u["lang"] or "ru"
+    lang, tier = u["lang"] or "ru", get_tier(u)
+    if tier == "free":
+        is_sub = await is_channel_sub(user_id)
+        daily_limit = QUIZ_DAILY_SUB if is_sub else QUIZ_DAILY_FREE
+        today_str = time.strftime("%Y-%m-%d", time.gmtime())
+        used = (u["quiz_daily_used"] or 0) if (u["quiz_day"] or "") == today_str else 0
+        if used >= daily_limit:
+            hint = (t(lang, "quiz_limit_sub_hint", sub_limit=QUIZ_DAILY_SUB) if (not is_sub and CHANNEL_ID)
+                    else t(lang, "quiz_limit_prem_hint"))
+            kb = sub_kb(lang) if (not is_sub and CHANNEL_ID) else None
+            await bot.send_message(chat_id, t(lang, "quiz_daily_limit", used=used, limit=daily_limit, hint=hint),
+                                   parse_mode="HTML", reply_markup=kb)
+            return
+        set_user_field(user_id, "quiz_day", today_str)
+        set_user_field(user_id, "quiz_daily_used", used + 1)
+
     rnd = await svc.fetch_quiz_round()
     if not rnd:
         await bot.send_message(chat_id, t(lang, "quiz_fail"), reply_markup=get_main_menu(lang))
@@ -1158,8 +1256,20 @@ async def build_regions_response(lang: str, app_id: str, name_hint: str = ""):
             lines.append(f"{region_name(d['region'], lang)}: {format_price(d['price'], d['region'])} (≈ ${d['usd']:.2f}){mark}")
     if len(avail) > 1:
         worst = max(avail, key=lambda x: x["usd"])
-        if worst["usd"] > 0 and worst is not best:
-            lines.append(t(lang, "reg_best", region=region_name(best["region"], lang), pct=round((1 - best["usd"] / worst["usd"]) * 100)))
+        if worst["usd"] > 0 and worst is not best:  
+         lines.append(t(lang, "reg_best", region=region_name(best["region"], lang), pct=round((1 - best["usd"] / worst["usd"]) * 100)))
+    ru_row = next((d for d in data if d["region"] == "ru"), None)
+    kz_row = next((d for d in data if d["region"] == "kz"), None)
+    if kz_row and kz_row["available"]:
+        if not ru_row or not ru_row["available"]:
+            lines.append(t(lang, "gift_kz_blocked"))
+        elif ru_row["usd"] > 0:
+            diff_pct = round(abs(ru_row["usd"] - kz_row["usd"]) / ru_row["usd"] * 100)
+            if kz_row["usd"] < ru_row["usd"] and diff_pct > 10:
+                lines.append(t(lang, "gift_kz_diff", pct=diff_pct))
+            else:
+                lines.append(t(lang, "gift_kz_ok", pct=diff_pct))
+    lines.append(t(lang, "reg_note"))      
     lines.append(t(lang, "reg_note"))
     photo = await svc.render_regions_card(app_id, game_name, data)
     return "\n".join(lines), photo
@@ -1340,6 +1450,7 @@ async def premium_cmd(message: Message):
     uid = message.from_user.id
     u = get_user(uid)
     lang, tier = u["lang"] or "ru", get_tier(u)
+    is_sub = await is_channel_sub(uid)
     conn = get_conn()
     used = conn.execute("SELECT COUNT(*) AS c FROM tracked_games WHERE user_id = ?", (uid,)).fetchone()["c"]
     conn.close()
@@ -1349,9 +1460,9 @@ async def premium_cmd(message: Message):
         status = t(lang, "status_premium_forever") if u["is_premium"] else t(lang, "status_premium_until", date=fmt_date(u["premium_until"]))
     else:
         status = t(lang, "status_free")
-    text = t(lang, "prem_text", status=status, used=used, slots="∞" if tier != "free" else max_slots(u), free_slots=FREE_SLOTS,
-              free_h=FREE_CHECK_SECONDS // 3600, prem=PLANS["premium"]["stars"], pro=PLANS["pro_30"]["stars"],
-              mins=PRO_CHECK_SECONDS // 60, pct=int(SMART_DROP * 100))
+    text = t(lang, "prem_text", status=status, used=used, slots="∞" if tier == "pro" else max_slots(u, is_sub=is_sub),
+             free_slots=FREE_SLOTS, free_h=FREE_CHECK_SECONDS // 3600, prem=PLANS["prem_30"]["stars"],
+             pro=PLANS["pro_30"]["stars"], mins=PRO_CHECK_SECONDS // 60, pct=int(SMART_DROP * 100))
     text += t(lang, "prem_disclaimer")
     await message.answer(text, parse_mode="HTML", reply_markup=plans_kb(lang, ref_eligible(uid), await get_sub_link()))
 
@@ -1385,8 +1496,10 @@ async def process_successful_payment(message: Message):
                  (uid, sp.invoice_payload, sp.total_amount, sp.telegram_payment_charge_id, time.time()))
     reply = t(lang, "paid_ok")
     if plan and plan["kind"] == "premium":
-        conn.execute("UPDATE users SET is_premium = 1 WHERE user_id = ?", (uid,))
-        reply += "\n" + t(lang, "paid_premium")
+        cur = conn.execute("SELECT COALESCE(premium_until, 0) AS p FROM users WHERE user_id = ?", (uid,)).fetchone()["p"]
+        new_until = max(time.time(), cur) + plan.get("days", 30) * 86400
+        conn.execute("UPDATE users SET premium_until = ? WHERE user_id = ?", (new_until, uid))
+        reply += "\n" + t(lang, "paid_premium", date=fmt_date(new_until))
     elif plan and plan["kind"] == "pro":
         cur = conn.execute("SELECT COALESCE(pro_until, 0) AS p FROM users WHERE user_id = ?", (uid,)).fetchone()["p"]
         exp = getattr(sp, "subscription_expiration_date", None)
@@ -1542,6 +1655,9 @@ async def main():
     sch = AsyncIOScheduler(timezone="UTC")
     opts = dict(max_instances=1, coalesce=True)
     sch.add_job(check_prices, "interval", seconds=FREE_CHECK_SECONDS, kwargs={"mode": "regular"}, **opts)
+    sch.add_job(check_prices, "interval", seconds=PRO_CHECK_SECONDS, kwargs={"mode": "pro"}, **opts)
+    sch.add_job(check_prices, "interval", seconds=FREE_CHECK_SECONDS, kwargs={"mode": "regular"}, **opts)
+    sch.add_job(check_prices, "interval", seconds=PREMIUM_CHECK_SECONDS, kwargs={"mode": "premium"}, **opts)
     sch.add_job(check_prices, "interval", seconds=PRO_CHECK_SECONDS, kwargs={"mode": "pro"}, **opts)
     sch.add_job(check_freebies, "interval", seconds=1800, **opts)
     sch.add_job(weekly_digest, "cron", day_of_week="fri", hour=15, minute=0, **opts)       # пятница 18:00 МСК
