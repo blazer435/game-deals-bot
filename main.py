@@ -64,20 +64,19 @@ def channel_url() -> str:
         return f"https://t.me{CHANNEL_ID[1:]}"
     return "https://t.me"
 
-async def is_channel_sub(user_id: int, force: bool = False) -> bool:
-    if not CHANNEL_ID or user_id in ADMIN_IDS:
+async def is_channel_sub(user_id: int) -> bool:
+    if user_id in ADMIN_IDS:
         return True
-    now = time.time()
-    cached = SUB_CACHE.get(user_id)
-    if not force and cached and now - cached[0] < 300:
-        return cached[1]
+    if not CHANNEL_ID:
+        logging.warning("CHANNEL_ID не задан в Render!")
+        return False
     try:
-        m = await bot.get_chat_member(CHANNEL_ID, user_id)
-        ok = m.status in ("member", "administrator", "creator")
-    except Exception:
-        ok = True
-    SUB_CACHE[user_id] = (now, ok)
-    return ok
+        member = await bot.get_chat_member(chat_id=CHANNEL_ID.strip(), user_id=user_id)
+        logging.info(f"Статус подписки {user_id} в {CHANNEL_ID}: {member.status}")
+        return member.status in ("member", "administrator", "creator")
+    except Exception as e:
+        logging.error(f"Ошибка get_chat_member ({CHANNEL_ID}, {user_id}): {e}")
+        return False
 
 def sub_kb(lang: str, check_data: str = "check_sub:menu") -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
