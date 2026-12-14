@@ -60,9 +60,8 @@ SUB_CACHE = {}
 def channel_url() -> str:
     if not CHANNEL_ID:
         return "https://t.me"
-    if CHANNEL_ID.startswith("@"):
-        return f"https://t.me{CHANNEL_ID[1:].strip()}"
-    return "https://t.me"
+    username = CHANNEL_ID.lstrip("@").strip()
+    return f"https://t.me{username}"
 
 
 async def is_channel_sub(user_id: int, force: bool = False) -> bool:
