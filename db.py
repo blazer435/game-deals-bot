@@ -94,7 +94,8 @@ def init_db():
                 pro_until DOUBLE PRECISION DEFAULT 0, notify_free INTEGER DEFAULT 1,
                 notify_digest INTEGER DEFAULT 1, notify_sales INTEGER DEFAULT 1,
                 lang TEXT DEFAULT 'ru', trial_used INTEGER DEFAULT 0, steam_profile TEXT,
-                quiz_xp INTEGER DEFAULT 0, quiz_streak INTEGER DEFAULT 0, quiz_best INTEGER DEFAULT 0
+                quiz_xp INTEGER DEFAULT 0, quiz_streak INTEGER DEFAULT 0, quiz_best INTEGER DEFAULT 0,
+                slot_cooldown_until DOUBLE PRECISION DEFAULT 0, quiz_day TEXT DEFAULT '', quiz_daily_used INTEGER DEFAULT 0
             )''',
             "CREATE TABLE IF NOT EXISTS sent_freebies (deal_id TEXT PRIMARY KEY)",
             '''CREATE TABLE IF NOT EXISTS referrals (
@@ -113,6 +114,9 @@ def init_db():
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS quiz_xp INTEGER DEFAULT 0",
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS quiz_streak INTEGER DEFAULT 0",
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS quiz_best INTEGER DEFAULT 0",
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS slot_cooldown_until DOUBLE PRECISION DEFAULT 0",
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS quiz_day TEXT DEFAULT ''",
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS quiz_daily_used INTEGER DEFAULT 0",
             "CREATE INDEX IF NOT EXISTS idx_tg_user ON tracked_games(user_id)",
             "CREATE INDEX IF NOT EXISTS idx_tg_app ON tracked_games(steam_app_id)",
             "CREATE INDEX IF NOT EXISTS idx_ref_referrer ON referrals(referrer_id)",
@@ -159,6 +163,9 @@ def init_db():
         "ALTER TABLE users ADD COLUMN quiz_xp INTEGER DEFAULT 0",
         "ALTER TABLE users ADD COLUMN quiz_streak INTEGER DEFAULT 0",
         "ALTER TABLE users ADD COLUMN quiz_best INTEGER DEFAULT 0",
+        "ALTER TABLE users ADD COLUMN slot_cooldown_until REAL DEFAULT 0",
+        "ALTER TABLE users ADD COLUMN quiz_day TEXT DEFAULT ''",
+        "ALTER TABLE users ADD COLUMN quiz_daily_used INTEGER DEFAULT 0",
         "ALTER TABLE tracked_games ADD COLUMN steam_app_id TEXT",
         "ALTER TABLE tracked_games ADD COLUMN buy_url TEXT",
         "ALTER TABLE tracked_games ADD COLUMN hist_low REAL",
@@ -170,7 +177,7 @@ def init_db():
             c.execute(q)
         except sqlite3.OperationalError:
             pass
-            
+
     c.execute("CREATE INDEX IF NOT EXISTS idx_tg_user ON tracked_games(user_id)")
     c.execute("CREATE INDEX IF NOT EXISTS idx_tg_app ON tracked_games(steam_app_id)")
     c.execute("CREATE INDEX IF NOT EXISTS idx_ref_referrer ON referrals(referrer_id)")
@@ -197,11 +204,17 @@ def get_tier(u) -> str:
     return "free"
 
 
-def max_slots(u) -> int:
-    from config import FREE_SLOTS
-    if get_tier(u) != "free":
+def max_slots(u, is_sub: bool = False) -> int:
+    from config import FREE_SLOTS, SUB_BONUS_SLOTS, PREMIUM_SLOTS
+    tier = get_tier(u)
+    if tier == "pro":
         return 999
-    return FREE_SLOTS + (u["bonus_slots"] or 0)
+    if tier == "premium":
+        return PREMIUM_SLOTS + (u["bonus_slots"] or 0)
+    base = FREE_SLOTS + (SUB_BONUS_SLOTS if is_sub else 0) + (u["bonus_slots"] or 0)
+    if (u["slot_cooldown_until"] or 0) > time.time():
+        return max(1, base - 1)
+    return base
 
 
 def fmt_date(ts: float) -> str:
@@ -209,7 +222,10 @@ def fmt_date(ts: float) -> str:
 
 
 def set_user_field(user_id: int, field: str, value):
-    assert field in {"only_steam", "region", "notify_free", "notify_digest", "notify_sales", "lang", "steam_profile", "trial_used"}
+    assert field in {
+        "only_steam", "region", "notify_free", "notify_digest", "notify_sales",
+        "lang", "steam_profile", "trial_used", "slot_cooldown_until", "quiz_day", "quiz_daily_used"
+    }
     conn = get_conn()
     conn.execute(f"UPDATE users SET {field} = ? WHERE user_id = ?", (value, user_id))
     conn.commit()
