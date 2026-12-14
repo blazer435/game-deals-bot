@@ -23,8 +23,18 @@ if os.environ.get("AFFILIATE_TEMPLATE") and "default" not in AFFILIATES:
 
 # ----------------------------- лимиты/интервалы -----------------------------
 FREE_SLOTS = 3
-FREE_CHECK_SECONDS = 7200
-PRO_CHECK_SECONDS = 900
+SUB_BONUS_SLOTS = 2            # +2 слота за подписку на канал (итого 5 слотов)
+PREMIUM_SLOTS = 20             # слотов на тарифе Premium
+SLOT_COOLDOWN_FREE_H = 12      # остывание слота после удаления на Free (часов)
+SLOT_COOLDOWN_SUB_H = 6        # остывание слота после удаления для подписчиков канала (часов)
+
+TOP_FREE_LIMIT = 4             # сколько игр показывать в Топе скидок без подписки на канал
+QUIZ_DAILY_FREE = 5            # попыток викторины в сутки без подписки
+QUIZ_DAILY_SUB = 10            # попыток викторины в сутки с подпиской на канал
+
+FREE_CHECK_SECONDS = 7200      # 2 часа для Free
+PREMIUM_CHECK_SECONDS = 1800   # 30 минут для Premium
+PRO_CHECK_SECONDS = 900        # 15 минут для Pro
 SMART_DROP = 0.25
 WISHLIST_MAX_IMPORT = 60
 SYNC_MAX_NEW_PER_RUN = 20
@@ -33,23 +43,25 @@ STEAM_BG_INTERVAL = float(os.environ.get("STEAM_BG_INTERVAL", "1.6"))
 
 # ----------------------------- рефералка и викторина -----------------------------
 REF_FRIENDS_FOR_PREMIUM = 5
-REF_PREMIUM_DAYS = 30  # 0 = Premium навсегда
-QUIZ_STREAK_FOR_PREMIUM = 10  # серия правильных ответов подряд -> 3 дня бесплатного Premium
+REF_PREMIUM_DAYS = 30
+QUIZ_STREAK_FOR_PREMIUM = 10
 
 # ----------------------------- тарифы (Telegram Stars) -----------------------------
 PLANS = {
-    "premium": {"kind": "premium", "stars": 100,
-                "title": "Premium навсегда", "desc": "Безлимит игр и полный импорт вишлиста Steam. Платёж разовый."},
+    "prem_30": {"kind": "premium", "days": 30, "stars": 50,
+                "title": "Premium на 30 дней", "desc": "До 20 игр в слежении, проверка каждые 30 мин., полный импорт вишлиста, без кулдауна и рекламы."},
+    "prem_90": {"kind": "premium", "days": 90, "stars": 120,
+                "title": "Premium на 90 дней", "desc": "Premium на 3 месяца со скидкой 20%: до 20 игр, проверка каждые 30 мин., без рекламы."},
     "pro_30": {"kind": "pro", "days": 30, "stars": 150,
-               "title": "Pro на 30 дней", "desc": "Проверка цен каждые 15 минут, умные уведомления, автосинхронизация вишлиста, безлимит, без рекламы."},
-    "pro_365": {"kind": "pro", "days": 365, "stars": 1200,
-                "title": "Pro на 365 дней", "desc": "Pro на год со скидкой: быстрые проверки, умные уведомления, автосинхронизация, без рекламы."},
+               "title": "Pro на 30 дней", "desc": "Безлимит игр, проверка каждые 15 мин., умные алерты об обвале цены 25%+, автосинк вишлиста."},
+    "pro_365": {"kind": "pro", "days": 365, "stars": 750,
+                "title": "Pro на 365 дней (VIP)", "desc": "Годовой абонемент Pro со скидкой ~60%: безлимит игр и проверка каждые 15 минут."},
     "pro_30_ref": {"kind": "pro", "days": 30, "stars": 100, "ref_only": True,
-                   "title": "Pro 30 дней (скидка)", "desc": "Pro на 30 дней по приглашённой цене."},
+                   "title": "Pro 30 дней (скидка друга)", "desc": "Pro на 30 дней по специальной реферальной цене."},
     "pro_sub": {"kind": "pro", "days": 30, "stars": 150, "subscription": True,
-                "title": "Pro (подписка)", "desc": "Pro с автопродлением каждые 30 дней. Отмена в любой момент в настройках Stars."},
-    "donate_50": {"kind": "donate", "stars": 50, "title": "Поддержать проект", "desc": "Спасибо за поддержку! ☕"},
-    "donate_250": {"kind": "donate", "stars": 250, "title": "Поддержать проект ☕☕", "desc": "Огромное спасибо! ☕☕"},
+                "title": "Pro (автопродление)", "desc": "Pro с автопродлением каждые 30 дней. Отмена в любой момент в настройках Stars."},
+    "donate_15": {"kind": "donate", "stars": 15, "title": "На чай автору ☕", "desc": "Спасибо за поддержку развития бота!"},
+    "donate_50": {"kind": "donate", "stars": 50, "title": "На оплату серверов 🚀", "desc": "Огромное спасибо за поддержку проекта!"},
 }
 
 REGIONS = {
