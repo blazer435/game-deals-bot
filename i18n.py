@@ -257,6 +257,31 @@ STRINGS = {
             "🔗 Твоя ссылка:\n{link}"
         ),
         
+               # --- ДОБАВИТЬ В STRINGS["ru"] (заменить блок Тарифы и оплата и добавить ключи ниже) ---
+        "sub_btn_channel": "📢 Подписаться на канал",
+        "sub_btn_check": "✅ Я подписался, проверить",
+        "sub_ok_toast": "🎉 Подписка подтверждена! Бонусы разблокированы.",
+        "sub_no_toast": "❌ Подписка пока не найдена. Подпишись на канал и нажми проверку!",
+        "top_sub_lock": (
+            "\n🔒 <b>Ещё {hidden} скрытых скидок дня</b> доступны подписчикам нашего канала!\n"
+            "Подпишись — это бесплатно и сразу откроет весь топ + 2 доп. слота для игр 👇"
+        ),
+        "quiz_daily_limit": (
+            "⏳ Бесплатные попытки на сегодня закончились (<b>{used}/{limit}</b>).\n\n"
+            "{hint}"
+        ),
+        "quiz_limit_sub_hint": "📢 Подпишись на наш канал — лимит сразу вырастет до <b>{sub_limit} попыток</b> в день (а на Premium/Pro — безлимит)!",
+        "quiz_limit_prem_hint": "⭐ Хочешь играть без ограничений 24/7? Сними лимит в разделе <b>«⭐ Premium / Pro»</b>!",
+        "slot_cooldown_note": "\n⏳ <i>1 слот сейчас «остывает» после удаления игры (освободится через {hours} ч. {mins} мин.). На Premium/Pro кулдауна нет.</i>",
+        "slots_full_sub": (
+            "🚫 Заняты все слоты: <b>{count}/{limit}</b>.{cd}\n\n"
+            "💡 <b>Подпишись на наш канал</b> — мы сразу подарим тебе <b>+{bonus} бесплатных слота</b> (будет {new_limit} игр)!\n"
+            "Или расширь лимит до 20 / безлимита в <b>«⭐ Premium / Pro»</b>."
+        ),
+        "gift_kz_ok": "🎁 Гифт КЗ → РФ: <b>пройдёт без проблем</b> (разница {pct}%, лимит Steam — 10%).",
+        "gift_kz_diff": "🎁 Гифт КЗ → РФ: <b>не пройдёт</b> (в КЗ дешевле на {pct}%, превышает лимит 10%).",
+        "gift_kz_blocked": "🎁 Гифт КЗ → РФ: <b>недоступен</b> (игра заблокирована издателем в РФ).",
+
         # Тарифы и оплата
         "tier_free": "Free",
         "tier_premium": "Premium",
@@ -266,25 +291,27 @@ STRINGS = {
         "status_premium_until": "Premium до {date} ⭐",
         "status_pro": "PRO до {date} 🚀",
         "prem_text": (
-            "⭐ Тарифы и возможности\n\n"
-            "Текущий статус: {status}\n"
-            "Использовано слотов: {used} / {slots}\n\n"
-            "🆓 Free: до {free_slots} игр, проверка раз в {free_h} ч.\n"
-            "⭐ Premium ({prem} ⭐ навсегда): безлимит игр, полный импорт вишлиста, без рекламы.\n"
-            "🚀 Pro (от {pro} ⭐ / 30 дн.): проверка каждые {mins} мин., умные уведомления при обвале цены на {pct}%+, ежедневная автосинхронизация вишлиста Steam и приоритет в поддержке."
+            "⭐ <b>Тарифы и возможности</b>\n\n"
+            "Текущий статус: <b>{status}</b>\n"
+            "Использовано слотов: <b>{used} / {slots}</b>\n\n"
+            "🆓 <b>Free:</b> до {free_slots} игр (или 5 за подписку на канал), проверка раз в {free_h} ч.\n"
+            "⭐ <b>Premium (от {prem} ⭐ / 30 дн.):</b> до 20 игр, проверка каждые 30 мин., полный импорт вишлиста, без кулдауна слотов и рекламы.\n"
+            "🚀 <b>Pro (от {pro} ⭐ / 30 дн.):</b> безлимит игр, проверка каждые {mins} мин., умные алерты при обвале на {pct}%+, ежедневная автосинхронизация вишлиста и приоритет в поддержке."
         ),
-        "btn_plan_premium": "⭐ Premium навсегда — {stars} ⭐",
-        "btn_plan_pro30": "🚀 Pro на 30 дней — {stars} ⭐",
-        "btn_plan_pro365": "🚀 Pro на год — {stars} ⭐",
+        "btn_plan_prem30": "⭐ Premium 30 дн. — {stars} ⭐",
+        "btn_plan_prem90": "⭐ Premium 90 дн. (−20%) — {stars} ⭐",
+        "btn_plan_pro30": "🚀 Pro 30 дн. — {stars} ⭐",
+        "btn_plan_pro365": "👑 Pro Годовой (−60%) — {stars} ⭐",
         "btn_plan_proref": "🎁 Pro 30 дн. (скидка друга) — {stars} ⭐",
-        "btn_plan_sub": "🔄 Pro подписка (автопродление) — {stars} ⭐",
-        "btn_donate": "☕ {stars} ⭐",
+        "btn_plan_sub": "🔄 Pro автопродление — {stars} ⭐",
+        "btn_donate": "☕ Поддержать ({stars} ⭐)",
         "precheckout_bad": "Этот тариф сейчас недоступен.",
         "paid_ok": "🎉 Оплата прошла успешно!",
-        "paid_premium": "Тебе активирован Premium навсегда — все лимиты сняты!",
-        "paid_pro": "Тебе активирован PRO до {date} (проверка цен каждые {mins} мин.)!",
+        "paid_premium": "Тебе активирован <b>Premium до {date}</b> — лимит увеличен до 20 игр, проверка каждые 30 мин.!",
+        "paid_pro": "Тебе активирован <b>PRO до {date}</b> (безлимит и проверка цен каждые {mins} мин.)!",
         "paid_donate": "Спасибо за поддержку развития бота! ❤️",
         "granted": "🎁 Администратор выдал тебе PRO-доступ на {days} дн.!",
+
         
         # Поддержка
         "support_unavailable": "Служба поддержки временно недоступна.",
@@ -546,6 +573,31 @@ STRINGS = {
             "🔗 Your invite link:\n{link}"
         ),
         
+                       # --- ДОБАВИТЬ В STRINGS["en"] ---
+        "sub_btn_channel": "📢 Join Channel",
+        "sub_btn_check": "✅ I Joined, Check",
+        "sub_ok_toast": "🎉 Subscription verified! Bonuses unlocked.",
+        "sub_no_toast": "❌ Not subscribed yet. Join the channel first and tap Check!",
+        "top_sub_lock": (
+            "\n🔒 <b>{hidden} more hidden top deals</b> are unlocked for our channel subscribers!\n"
+            "Join for free to see the full list + get 2 extra tracking slots 👇"
+        ),
+        "quiz_daily_limit": (
+            "⏳ Daily free quiz attempts used up (<b>{used}/{limit}</b>).\n\n"
+            "{hint}"
+        ),
+        "quiz_limit_sub_hint": "📢 Join our channel to boost your daily limit to <b>{sub_limit} rounds</b> (unlimited on Premium/Pro)!",
+        "quiz_limit_prem_hint": "⭐ Want unlimited quiz rounds 24/7? Upgrade in <b>«⭐ Premium / Pro»</b>!",
+        "slot_cooldown_note": "\n⏳ <i>1 slot is cooling down after a deletion (ready in {hours}h {mins}m). No cooldown on Premium/Pro.</i>",
+        "slots_full_sub": (
+            "🚫 All tracking slots are full: <b>{count}/{limit}</b>.{cd}\n\n"
+            "💡 <b>Join our channel</b> to instantly unlock <b>+{bonus} free slots</b> ({new_limit} total)!\n"
+            "Or upgrade to 20 / unlimited slots in <b>«⭐ Premium / Pro»</b>."
+        ),
+        "gift_kz_ok": "🎁 Gift KZ → RU: <b>allowed</b> ({pct}% price diff, within Steam's 10% limit).",
+        "gift_kz_diff": "🎁 Gift KZ → RU: <b>blocked</b> (KZ is {pct}% cheaper, exceeds 10% limit).",
+        "gift_kz_blocked": "🎁 Gift KZ → RU: <b>unavailable</b> (publisher restricted in RU).",
+
         "tier_free": "Free",
         "tier_premium": "Premium",
         "tier_pro": "PRO 🚀",
@@ -554,25 +606,27 @@ STRINGS = {
         "status_premium_until": "Premium until {date} ⭐",
         "status_pro": "PRO until {date} 🚀",
         "prem_text": (
-            "⭐ Plans & Features\n\n"
-            "Current status: {status}\n"
-            "Slots used: {used} / {slots}\n\n"
-            "🆓 Free: up to {free_slots} games, checked every {free_h}h.\n"
-            "⭐ Premium ({prem} ⭐ lifetime): unlimited games, full Steam wishlist import, ad-free.\n"
-            "🚀 Pro (from {pro} ⭐ / 30d): checks every {mins} min, smart alerts on {pct}%+ drops, daily Steam wishlist auto-sync & priority support."
+            "⭐ <b>Plans & Features</b>\n\n"
+            "Current status: <b>{status}</b>\n"
+            "Slots used: <b>{used} / {slots}</b>\n\n"
+            "🆓 <b>Free:</b> up to {free_slots} games (5 if subscribed to channel), checked every {free_h}h.\n"
+            "⭐ <b>Premium (from {prem} ⭐ / 30d):</b> up to 20 games, 30-min checks, full wishlist import, no slot cooldown & ad-free.\n"
+            "🚀 <b>Pro (from {pro} ⭐ / 30d):</b> unlimited games, checks every {mins} min, smart alerts on {pct}%+ drops, daily wishlist auto-sync & priority support."
         ),
-        "btn_plan_premium": "⭐ Lifetime Premium — {stars} ⭐",
-        "btn_plan_pro30": "🚀 Pro 30 Days — {stars} ⭐",
-        "btn_plan_pro365": "🚀 Pro 1 Year — {stars} ⭐",
+        "btn_plan_prem30": "⭐ Premium 30d — {stars} ⭐",
+        "btn_plan_prem90": "⭐ Premium 90d (−20%) — {stars} ⭐",
+        "btn_plan_pro30": "🚀 Pro 30d — {stars} ⭐",
+        "btn_plan_pro365": "👑 Pro 1 Year (−60%) — {stars} ⭐",
         "btn_plan_proref": "🎁 Pro 30d (Friend Discount) — {stars} ⭐",
-        "btn_plan_sub": "🔄 Pro Subscription (Auto-renew) — {stars} ⭐",
-        "btn_donate": "☕ {stars} ⭐",
+        "btn_plan_sub": "🔄 Pro Auto-Renew — {stars} ⭐",
+        "btn_donate": "☕ Support ({stars} ⭐)",
         "precheckout_bad": "This plan is currently unavailable.",
         "paid_ok": "🎉 Payment successful!",
-        "paid_premium": "Lifetime Premium is now active — all limits removed!",
-        "paid_pro": "PRO is now active until {date} (price checks every {mins} min)!",
+        "paid_premium": "<b>Premium is active until {date}</b> — 20 slots & 30-min checks unlocked!",
+        "paid_pro": "<b>PRO is active until {date}</b> (unlimited slots & checks every {mins} min)!",
         "paid_donate": "Thank you for supporting the bot! ❤️",
         "granted": "🎁 An admin granted you PRO access for {days} days!",
+
         
         "support_unavailable": "Support is temporarily unavailable.",
         "support_prompt": "🆘 Send your question or message in one post — we'll reply right here:",
