@@ -1107,22 +1107,24 @@ async def post_vk(text: str, photo=None):
     clean_text = _clean_html_for_vk(text)
     owner_id = f"-{VK_GROUP_ID}"
     attachments = ""
-    m = re.search(r"https://store\.steampowered\.com/app/\d+/?", clean_text)
+    m = re.search(r"store\.steampowered\.com/app/(\d+)", clean_text)
     if m:
-        attachments = m.group(0)
+        app_id = m.group(1)
+        attachments = "https://" + "https://steamstatic.com" + f"{app_id}/capsule_616x353.jpg"
     try:
         async with aiohttp.ClientSession() as session:
-            res = await (await session.post(
-                VK_API_BASE + "wall.post",
-                data={
-                    "owner_id": owner_id,
-                    "from_group": 1,
-                    "message": clean_text,
-                    "attachments": attachments,
-                    "access_token": VK_TOKEN,
-                    "v": "5.199",
-                }
-            )).json()
+            payload = {
+                "owner_id": owner_id,
+                "from_group": 1,
+                "message": clean_text,
+                "attachments": attachments,
+                "access_token": VK_TOKEN,
+                "v": "5.199",
+            }
+            res = await (await session.post(VK_API_BASE + "wall.post", data=payload)).json()
+            if "error" in res and attachments:
+                payload["attachments"] = ""
+                res = await (await session.post(VK_API_BASE + "wall.post", data=payload)).json()
             if "error" in res:
                 log.warning("VK wall.post error: %s", res["error"])
             else:
