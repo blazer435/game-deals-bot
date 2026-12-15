@@ -1110,7 +1110,7 @@ async def post_vk(text: str, photo=None):
     m = re.search(r"store\.steampowered\.com/app/(\d+)", clean_text)
     if m:
         app_id = m.group(1)
-        attachments = "https://" + "https://steamstatic.com" + f"{app_id}/capsule_616x353.jpg"
+        attachments = "https://steamstatic.com" + app_id + "/capsule_616x353.jpg"
     try:
         async with aiohttp.ClientSession() as session:
             payload = {
