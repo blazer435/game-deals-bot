@@ -1133,11 +1133,6 @@ async def post_vk(text: str, photo=None):
     except Exception as e:
         log.warning("post_vk failed: %s", e)
 
-            else:
-                log.info("Пост успешно опубликован во ВК (post_id=%s)", res.get("response", {}).get("post_id"))
-    except Exception as e:
-        log.warning("post_vk failed: %s", e)
-
 async def post_channel(text: str, photo=None):
     if CHANNEL_ID:
         await safe_send(CHANNEL_ID, text, photo)
