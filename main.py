@@ -1106,42 +1106,15 @@ async def post_vk(text: str, photo=None):
         return
     clean_text = _clean_html_for_vk(text)
     owner_id = f"-{VK_GROUP_ID}"
+    attachments = ""
+    if isinstance(photo, str) and photo.startswith("http"):
+        attachments = photo
+    else:
+        m = re.search(r"store\.steampowered\.com/app/(\d+)", clean_text)
+        if m:
+            attachments = steam_header_url(m.group(1))
     try:
         async with aiohttp.ClientSession() as session:
-            attachments = ""
-            if photo:
-                img_bytes = None
-                if isinstance(photo, (bytes, bytearray)):
-                    img_bytes = bytes(photo)
-                elif isinstance(photo, str) and photo.startswith("http"):
-                    async with session.get(photo, timeout=15) as r:
-                        if r.status == 200:
-                            img_bytes = await r.read()
-                if img_bytes:
-                    up_srv = await (await session.get(
-                        VK_API_BASE + "photos.getWallUploadServer",
-                        params={"group_id": VK_GROUP_ID, "access_token": VK_TOKEN, "v": "5.199"}
-                    )).json()
-                    upload_url = up_srv.get("response", {}).get("upload_url")
-                    if upload_url:
-                        form = aiohttp.FormData()
-                        form.add_field("photo", img_bytes, filename="card.jpg", content_type="image/jpeg")
-                        up_res = await (await session.post(upload_url, data=form)).json()
-                        saved = await (await session.post(
-                            VK_API_BASE + "photos.saveWallPhoto",
-                            data={
-                                "group_id": VK_GROUP_ID,
-                                "photo": up_res.get("photo", ""),
-                                "server": up_res.get("server", ""),
-                                "hash": up_res.get("hash", ""),
-                                "access_token": VK_TOKEN,
-                                "v": "5.199",
-                            }
-                        )).json()
-                        items = saved.get("response") or []
-                        if items:
-                            attachments = f"photo{items[0]['owner_id']}_{items[0]['id']}"
-
             res = await (await session.post(
                 VK_API_BASE + "wall.post",
                 data={
@@ -1155,6 +1128,11 @@ async def post_vk(text: str, photo=None):
             )).json()
             if "error" in res:
                 log.warning("VK wall.post error: %s", res["error"])
+            else:
+                log.info("Пост успешно опубликован во ВК (post_id=%s)", res.get("response", {}).get("post_id"))
+    except Exception as e:
+        log.warning("post_vk failed: %s", e)
+
             else:
                 log.info("Пост успешно опубликован во ВК (post_id=%s)", res.get("response", {}).get("post_id"))
     except Exception as e:
