@@ -9,6 +9,7 @@ import uuid
 from datetime import datetime, timezone
 from urllib.parse import quote
 
+import aiohttp
 from aiohttp import web
 from aiogram import Bot, Dispatcher, F
 from aiogram.dispatcher.event.bases import SkipHandler
@@ -1088,9 +1089,81 @@ async def free_games_cmd(message: Message):
     await message.answer(t(lang, "free_head") + "\n\n".join(freebie_text(lang, i, "• ") for i in freebies[:8]),
                          parse_mode="HTML", disable_web_page_preview=True)
 
+VK_TOKEN = os.environ.get("VK_TOKEN", "").strip()
+VK_GROUP_ID = os.environ.get("VK_GROUP_ID", "").strip().lstrip("-")
+VK_API_BASE = "https://api." + "vk.com" + "/method/"
+
+def _clean_html_for_vk(raw_html: str) -> str:
+    txt = re.sub(r'<a\s+href="([^"]+)"[^>]*>([^<]+)</a>', r'\2 (\1)', raw_html)
+    txt = re.sub(r"<[^>]+>", "", txt)
+    txt = html.unescape(txt)
+    txt = txt.replace("@LoviSkidkuNowBot", "https://t.me" + "/" + "LoviSkidkuNowBot")
+    txt = txt.replace("@LoviSkidkuChannel", "https://t.me" + "/" + "LoviSkidkuChannel")
+    return txt.strip()
+
+async def post_vk(text: str, photo=None):
+    if not VK_TOKEN or not VK_GROUP_ID:
+        return
+    clean_text = _clean_html_for_vk(text)
+    owner_id = f"-{VK_GROUP_ID}"
+    try:
+        async with aiohttp.ClientSession() as session:
+            attachments = ""
+            if photo:
+                img_bytes = None
+                if isinstance(photo, (bytes, bytearray)):
+                    img_bytes = bytes(photo)
+                elif isinstance(photo, str) and photo.startswith("http"):
+                    async with session.get(photo, timeout=15) as r:
+                        if r.status == 200:
+                            img_bytes = await r.read()
+                if img_bytes:
+                    up_srv = await (await session.get(
+                        VK_API_BASE + "photos.getWallUploadServer",
+                        params={"group_id": VK_GROUP_ID, "access_token": VK_TOKEN, "v": "5.199"}
+                    )).json()
+                    upload_url = up_srv.get("response", {}).get("upload_url")
+                    if upload_url:
+                        form = aiohttp.FormData()
+                        form.add_field("photo", img_bytes, filename="card.jpg", content_type="image/jpeg")
+                        up_res = await (await session.post(upload_url, data=form)).json()
+                        saved = await (await session.post(
+                            VK_API_BASE + "photos.saveWallPhoto",
+                            data={
+                                "group_id": VK_GROUP_ID,
+                                "photo": up_res.get("photo", ""),
+                                "server": up_res.get("server", ""),
+                                "hash": up_res.get("hash", ""),
+                                "access_token": VK_TOKEN,
+                                "v": "5.199",
+                            }
+                        )).json()
+                        items = saved.get("response") or []
+                        if items:
+                            attachments = f"photo{items[0]['owner_id']}_{items[0]['id']}"
+
+            res = await (await session.post(
+                VK_API_BASE + "wall.post",
+                data={
+                    "owner_id": owner_id,
+                    "from_group": 1,
+                    "message": clean_text,
+                    "attachments": attachments,
+                    "access_token": VK_TOKEN,
+                    "v": "5.199",
+                }
+            )).json()
+            if "error" in res:
+                log.warning("VK wall.post error: %s", res["error"])
+            else:
+                log.info("Пост успешно опубликован во ВК (post_id=%s)", res.get("response", {}).get("post_id"))
+    except Exception as e:
+        log.warning("post_vk failed: %s", e)
+
 async def post_channel(text: str, photo=None):
     if CHANNEL_ID:
         await safe_send(CHANNEL_ID, text, photo)
+    await post_vk(text, photo)
 
 async def check_freebies():
     try:
