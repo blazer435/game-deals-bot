@@ -1107,12 +1107,9 @@ async def post_vk(text: str, photo=None):
     clean_text = _clean_html_for_vk(text)
     owner_id = f"-{VK_GROUP_ID}"
     attachments = ""
-    if isinstance(photo, str) and photo.startswith("http"):
-        attachments = photo
-    else:
-        m = re.search(r"store\.steampowered\.com/app/(\d+)", clean_text)
-        if m:
-            attachments = steam_header_url(m.group(1))
+    m = re.search(r"https://store\.steampowered\.com/app/\d+/?", clean_text)
+    if m:
+        attachments = m.group(0)
     try:
         async with aiohttp.ClientSession() as session:
             res = await (await session.post(
