@@ -965,7 +965,7 @@ async def fetch_quiz_round():
         
 # ----------------------------- генератор TikTok-карусели (6 слайдов x 6 регионов) -----------------------------
 CAROUSEL_REGIONS = [
-    ("us", "US", "$", False),
+    ("by", "CIS", "$", False),
     ("ru", "RU", "₽", True),
     ("de", "EU", "€", True),
     ("br", "BR", "R$", True),
