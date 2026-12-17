@@ -21,6 +21,10 @@ from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.types import (BotCommand, BufferedInputFile, CallbackQuery, ErrorEvent, FSInputFile, InlineKeyboardButton,
                            InlineKeyboardMarkup, InlineQuery, InlineQueryResultArticle, InputTextMessageContent,
                            KeyboardButton, LabeledPrice, Message, PreCheckoutQuery, ReplyKeyboardMarkup)
+from aiogram.types import (BotCommand, BufferedInputFile, CallbackQuery, ErrorEvent, FSInputFile, InlineKeyboardButton,
+                           InlineKeyboardMarkup, InlineQuery, InlineQueryResultArticle, InputMediaPhoto,
+                           InputTextMessageContent, KeyboardButton, LabeledPrice, Message, PreCheckoutQuery,
+                           ReplyKeyboardMarkup)
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
 import services as svc
@@ -98,8 +102,6 @@ async def check_sub_cb(callback: CallbackQuery):
         return
     await callback.answer(t(lang, "sub_ok_toast"), show_alert=True)
     target = callback.data.split(":", 1)[1]
-    if target == "top":
-        await _send_deals_collection(callback.message, "top", uid_override=uid)
     if target == "top":
         await _send_deals_collection(callback.message, "top", uid_override=uid)
 
@@ -1608,6 +1610,18 @@ async def cmd_post_top(message: Message):
     await message.answer(f"⏳ Публикую топ скидок в {CHANNEL_ID}...")
     await channel_top_deals()
     await message.answer(f"✅ Готово! Проверь канал {CHANNEL_ID}")
+
+@dp.message(Command("carousel"), F.from_user.id.in_(ADMIN_IDS))
+async def cmd_carousel(message: Message, command: CommandObject):
+    date_label = (command.args or "").strip()
+    await message.answer("⏳ Генерирую 6 слайдов TikTok-карусели (US, RU, EU, BR, UA, KZ)...")
+    slides, caption = await svc.build_tiktok_carousel(date_label)
+    if not slides:
+        await message.answer("❌ Не удалось собрать карусель, попробуй ещё раз через минуту.")
+        return
+    media = [InputMediaPhoto(media=BufferedInputFile(img, filename=f"slide_{i+1}.jpg")) for i, img in enumerate(slides)]
+    await bot.send_media_group(message.chat.id, media)
+    await message.answer(f"📋 <b>Готовое описание для TikTok:</b>\n\n<code>{esc(caption)}</code>", parse_mode="HTML")
 
 @dp.message(Command("test_digest"), F.from_user.id.in_(ADMIN_IDS))
 async def cmd_test_digest(message: Message):
