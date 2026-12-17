@@ -1034,7 +1034,7 @@ def _draw_carousel_slides(date_label: str, items: list) -> list:
     d1.line([(cx - 210, cy + 15), (cx - 10, cy + 80)], fill=(255, 255, 255, 255), width=36)
 
     # 4 бейджа максимальных скидок вокруг логотипа
-    discs = sorted({f"-{it['discount']}%" for it in items if it.get("discount")}, key=lambda s: int(s))[:4]
+        discs = sorted({f"-{it['discount']}%" for it in items if it.get("discount")}, key=lambda s: int(s.strip("-%")))[:4]
     while len(discs) < 4:
         discs.append("-75%")
     badge_coords = [(130, 660), (745, 765), (125, 1140), (745, 1185)]
