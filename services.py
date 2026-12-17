@@ -1002,7 +1002,6 @@ def _make_winter_bg(W: int = 1080, H: int = 1920):
         draw.ellipse([sx - rad, sy - rad, sx + rad, sy + rad], fill=col)
     return base
 
-
 def _draw_carousel_slides(date_label: str, items: list) -> list:
     W, H = 1080, 1920
     bg = _make_winter_bg(W, H)
@@ -1022,7 +1021,6 @@ def _draw_carousel_slides(date_label: str, items: list) -> list:
     tw2 = d1.textlength(t2, font=_font(36))
     d1.text(((W - tw2) / 2, 470), t2, font=_font(36), fill=(225, 235, 245, 255))
 
-    # Логотип Steam в центре
     cx, cy, rad = W // 2, 930, 235
     d1.ellipse([cx - rad, cy - rad, cx + rad, cy + rad], fill=(24, 58, 92, 245), outline=(110, 165, 215, 255), width=8)
     d1.ellipse([cx + 25, cy - 105, cx + 145, cy + 15], fill=(255, 255, 255, 255))
@@ -1033,8 +1031,7 @@ def _draw_carousel_slides(date_label: str, items: list) -> list:
     d1.line([(cx + 80, cy - 45), (cx - 5, cy + 75)], fill=(255, 255, 255, 255), width=42)
     d1.line([(cx - 210, cy + 15), (cx - 10, cy + 80)], fill=(255, 255, 255, 255), width=36)
 
-    # 4 бейджа максимальных скидок вокруг логотипа
-    discs = sorted({f"-{it['discount']}%" for it in items if it.get("discount")}, key=lambda s: int(s.strip("-%")))[:4]
+    discs = sorted({f"-{it['discount']}%" for it in items if it.get("discount")}, key=lambda s: int(s.strip("-%")), reverse=True)[:4]
     while len(discs) < 4:
         discs.append("-75%")
     badge_coords = [(130, 660), (745, 765), (125, 1140), (745, 1185)]
@@ -1073,25 +1070,18 @@ def _draw_carousel_slides(date_label: str, items: list) -> list:
             card_w, card_h = 940, 440
             x0 = (W - card_w) // 2
 
-            if it.get("header"):
-                try:
-                    hdr = Image.open(io.BytesIO(it["header"])).convert("RGBA").resize((card_w, card_h))
-                    sl.paste(hdr, (x0, y0))
-                except Exception:
-                    dr.rectangle([x0, y0, x0 + card_w, y0 + card_h], fill=(35, 48, 68, 255))
+            hdr = Image.open(io.BytesIO(it["header"])).convert("RGBA").resize((card_w, card_h))
+            sl.paste(hdr, (x0, y0))
 
-            # Зелёный бейдж скидки слева снизу обложки
             disc_txt = f"-{it['discount']}%"
             bx, by = x0 + 230, y0 + card_h - 32
             dr.rounded_rectangle([bx, by, bx + 175, by + 68], radius=10, fill=(104, 159, 56, 255))
             bw = dr.textlength(disc_txt, font=_font(40))
             dr.text((bx + (175 - bw) / 2, by + 11), disc_txt, font=_font(40), fill=(255, 255, 255, 255))
 
-            # Название игры слева под обложкой
-            gtitle = it["title"][:24] + ("..." if len(it["title"]) > 24 else "")
-            dr.text((x0, y0 + card_h + 75), gtitle, font=_font(38), fill=(255, 255, 255, 255))
+            gtitle = it["title"][:18] + ("..." if len(it["title"]) > 18 else "")
+            dr.text((x0, y0 + card_h + 75), gtitle, font=_font(36), fill=(255, 255, 255, 255))
 
-            # Полупрозрачная тёмная плашка с 6 регионами справа
             px0, py0 = x0 + 425, y0 + card_h - 75
             px1, py1 = x0 + card_w - 18, py0 + 286
             panel = Image.new("RGBA", (px1 - px0, py1 - py0), (14, 22, 34, 215))
@@ -1120,31 +1110,37 @@ async def build_tiktok_carousel(date_label: str = ""):
         date_label = datetime.now(timezone.utc).strftime("%d %B")
 
     deals = await fetch_top_deals("by")
-    if len(deals) < 10:
-        extra = await fetch_curated_deals("coop", "by")
-        seen = {d["app_id"] for d in deals}
-        for e in extra:
-            if e["app_id"] not in seen and e.get("discount", 0) >= 25:
-                deals.append(e)
-                seen.add(e["app_id"])
-    picked = deals[:10]
+    extra = await fetch_curated_deals("coop", "by")
+    seen = {d["app_id"] for d in deals}
+    for e in extra:
+        if e["app_id"] not in seen and e.get("discount", 0) >= 25:
+            deals.append(e)
+            seen.add(e["app_id"])
+    picked = deals[:14]
     if not picked:
         return None, ""
 
     sem = asyncio.Semaphore(5)
-    enriched = []
 
     async with new_session() as session:
         async def fetch_one(d):
             aid = d["app_id"]
             async with sem:
                 hdr_bytes = b""
-                try:
-                    async with session.get(steam_header_url(aid), timeout=aiohttp.ClientTimeout(total=8)) as r:
-                        if r.status == 200:
-                            hdr_bytes = await r.read()
-                except Exception:
-                    pass
+                for url_try in (
+                    steam_header_url(aid),
+                    f"https://steamstatic.com{aid}/header.jpg",
+                ):
+                    try:
+                        async with session.get(url_try, timeout=aiohttp.ClientTimeout(total=8)) as r:
+                            if r.status == 200:
+                                hdr_bytes = await r.read()
+                                if hdr_bytes:
+                                    break
+                    except Exception:
+                        pass
+                if not hdr_bytes:
+                    return None
 
                 prices = []
                 for cc, label, sym, after in CAROUSEL_REGIONS:
@@ -1163,7 +1159,11 @@ async def build_tiktok_carousel(date_label: str = ""):
                     "prices": prices,
                 }
 
-        enriched = await asyncio.gather(*(fetch_one(d) for d in picked))
+        raw_res = await asyncio.gather(*(fetch_one(d) for d in picked))
+        enriched = [x for x in raw_res if x][:10]
+
+    if not enriched:
+        return None, ""
 
     slides = await asyncio.to_thread(_draw_carousel_slides, date_label, enriched)
     lines = [f"STEAM SALE TODAY ({date_label}) 🎮\n\n10 deals to add to your wishlist:\n"]
