@@ -962,3 +962,212 @@ async def fetch_quiz_round():
         photo = await asyncio.to_thread(_crop_screenshot, raw)
         random.shuffle(options)
         return {"app_id": target_id, "title": target_title, "options": options, "photo": photo}
+        
+# ----------------------------- генератор TikTok-карусели (6 слайдов x 6 регионов) -----------------------------
+CAROUSEL_REGIONS = [
+    ("us", "US", "$", False),
+    ("ru", "RU", "₽", True),
+    ("de", "EU", "€", True),
+    ("br", "BR", "R$", True),
+    ("ua", "UA", "₴", True),
+    ("kz", "KZ", "₸", True),
+]
+
+
+def _fmt_carousel_price(val: Optional[float], sym: str, after: bool) -> str:
+    if val is None or val <= 0:
+        return "No data"
+    if sym in ("₽", "₸", "₴"):
+        num = f"{int(round(val)):,}".replace(",", " ")
+    else:
+        num = f"{val:.2f}".replace(".", ",")
+    return f"{num} {sym}" if after else f"{sym} {num}"
+
+
+def _make_winter_bg(W: int = 1080, H: int = 1920):
+    base = Image.new("RGB", (W, H), (22, 34, 52))
+    draw = ImageDraw.Draw(base)
+    for y in range(H):
+        t = y / H
+        r = int(20 + 18 * (1 - t))
+        g = int(32 + 26 * (1 - t))
+        b = int(50 + 38 * (1 - t))
+        draw.line([(0, y), (W, y)], fill=(r, g, b))
+    rng = random.Random(42)
+    for _ in range(180):
+        sx = rng.randint(0, W)
+        sy = rng.randint(0, H)
+        rad = rng.choice([2, 2, 3, 4, 5])
+        col = rng.choice([(185, 205, 230), (215, 230, 245), (140, 165, 195)])
+        draw.ellipse([sx - rad, sy - rad, sx + rad, sy + rad], fill=col)
+    return base
+
+
+def _draw_carousel_slides(date_label: str, items: list) -> list:
+    W, H = 1080, 1920
+    bg = _make_winter_bg(W, H)
+    slides = []
+
+    # --- СЛАЙД 1: ОБЛОЖКА ---
+    s1 = bg.copy().convert("RGBA")
+    ov1 = Image.new("RGBA", (W, H), (10, 16, 26, 70))
+    s1 = Image.alpha_composite(s1, ov1)
+    d1 = ImageDraw.Draw(s1)
+
+    t1 = "STEAM SALE"
+    tw1 = d1.textlength(t1, font=_font(112))
+    d1.text(((W - tw1) / 2, 330), t1, font=_font(112), fill=(255, 255, 255, 255))
+
+    t2 = "BEST STEAM DEALS TODAY"
+    tw2 = d1.textlength(t2, font=_font(36))
+    d1.text(((W - tw2) / 2, 470), t2, font=_font(36), fill=(225, 235, 245, 255))
+
+    # Логотип Steam в центре
+    cx, cy, rad = W // 2, 930, 235
+    d1.ellipse([cx - rad, cy - rad, cx + rad, cy + rad], fill=(24, 58, 92, 245), outline=(110, 165, 215, 255), width=8)
+    d1.ellipse([cx + 25, cy - 105, cx + 145, cy + 15], fill=(255, 255, 255, 255))
+    d1.ellipse([cx + 50, cy - 80, cx + 120, cy - 10], fill=(24, 58, 92, 255))
+    d1.ellipse([cx + 65, cy - 65, cx + 105, cy - 25], fill=(255, 255, 255, 255))
+    d1.ellipse([cx - 55, cy + 25, cx + 45, cy + 125], fill=(255, 255, 255, 255))
+    d1.ellipse([cx - 35, cy + 45, cx + 25, cy + 105], fill=(24, 58, 92, 255))
+    d1.line([(cx + 80, cy - 45), (cx - 5, cy + 75)], fill=(255, 255, 255, 255), width=42)
+    d1.line([(cx - 210, cy + 15), (cx - 10, cy + 80)], fill=(255, 255, 255, 255), width=36)
+
+    # 4 бейджа максимальных скидок вокруг логотипа
+    discs = sorted({f"-{it['discount']}%" for it in items if it.get("discount")}, key=lambda s: int(s))[:4]
+    while len(discs) < 4:
+        discs.append("-75%")
+    badge_coords = [(130, 660), (745, 765), (125, 1140), (745, 1185)]
+    for (bx, by), btxt in zip(badge_coords, discs):
+        d1.rounded_rectangle([bx, by, bx + 205, by + 76], radius=12, fill=(104, 159, 56, 255))
+        bw = d1.textlength(btxt, font=_font(44))
+        d1.text((bx + (205 - bw) / 2, by + 13), btxt, font=_font(44), fill=(255, 255, 255, 255))
+
+    dt = date_label.upper()
+    dtw = d1.textlength(dt, font=_font(70))
+    d1.text(((W - dtw) / 2, 1365), dt, font=_font(70), fill=(255, 255, 255, 255))
+
+    sub1 = "DAILY STEAM DISCOUNTS  •  @LoviSkidkuNowBot"
+    sw1 = d1.textlength(sub1, font=_font(30))
+    d1.text(((W - sw1) / 2, 1460), sub1, font=_font(30), fill=(210, 225, 240, 255))
+
+    out1 = io.BytesIO()
+    s1.convert("RGB").save(out1, "JPEG", quality=92)
+    slides.append(out1.getvalue())
+
+    # --- СЛАЙДЫ 2-6: ПО 2 ИГРЫ НА СЛАЙД ---
+    for pair_idx in range(0, len(items), 2):
+        pair = items[pair_idx:pair_idx + 2]
+        sl = bg.copy().convert("RGBA")
+        ov = Image.new("RGBA", (W, H), (10, 15, 24, 55))
+        sl = Image.alpha_composite(sl, ov)
+        dr = ImageDraw.Draw(sl)
+
+        dr.text((70, 95), "STEAM SALE", font=_font(28), fill=(225, 235, 245, 255))
+        rt = dt[:14]
+        dr.text((W - 70 - dr.textlength(rt, font=_font(28)), 95), rt, font=_font(28), fill=(225, 235, 245, 255))
+
+        y_slots = [220, 990]
+        for idx_in_slide, it in enumerate(pair):
+            y0 = y_slots[idx_in_slide]
+            card_w, card_h = 940, 440
+            x0 = (W - card_w) // 2
+
+            if it.get("header"):
+                try:
+                    hdr = Image.open(io.BytesIO(it["header"])).convert("RGBA").resize((card_w, card_h))
+                    sl.paste(hdr, (x0, y0))
+                except Exception:
+                    dr.rectangle([x0, y0, x0 + card_w, y0 + card_h], fill=(35, 48, 68, 255))
+
+            # Зелёный бейдж скидки слева снизу обложки
+            disc_txt = f"-{it['discount']}%"
+            bx, by = x0 + 230, y0 + card_h - 32
+            dr.rounded_rectangle([bx, by, bx + 175, by + 68], radius=10, fill=(104, 159, 56, 255))
+            bw = dr.textlength(disc_txt, font=_font(40))
+            dr.text((bx + (175 - bw) / 2, by + 11), disc_txt, font=_font(40), fill=(255, 255, 255, 255))
+
+            # Название игры слева под обложкой
+            gtitle = it["title"][:24] + ("..." if len(it["title"]) > 24 else "")
+            dr.text((x0, y0 + card_h + 75), gtitle, font=_font(38), fill=(255, 255, 255, 255))
+
+            # Полупрозрачная тёмная плашка с 6 регионами справа
+            px0, py0 = x0 + 425, y0 + card_h - 75
+            px1, py1 = x0 + card_w - 18, py0 + 286
+            panel = Image.new("RGBA", (px1 - px0, py1 - py0), (14, 22, 34, 215))
+            sl.paste(Image.alpha_composite(sl.crop((px0, py0, px1, py1)), panel), (px0, py0))
+
+            for r_i, (code, label, p_str) in enumerate(it["prices"]):
+                ry = py0 + 14 + r_i * 44
+                dr.rounded_rectangle([px0 + 18, ry + 5, px0 + 74, ry + 35], radius=6, fill=(45, 68, 98, 255))
+                lw = dr.textlength(label, font=_font(20))
+                dr.text((px0 + 18 + (56 - lw) / 2, ry + 8), label, font=_font(20), fill=(185, 215, 245, 255))
+                col = (145, 160, 175, 255) if p_str == "No data" else (255, 255, 255, 255)
+                dr.text((px0 + 92, ry + 2), p_str, font=_font(30), fill=col)
+
+        dr.text((W - 320, H - 115), "@LoviSkidkuNowBot", font=_font(24), fill=(210, 225, 240, 210))
+        out_s = io.BytesIO()
+        sl.convert("RGB").save(out_s, "JPEG", quality=90)
+        slides.append(out_s.getvalue())
+
+    return slides
+
+
+async def build_tiktok_carousel(date_label: str = ""):
+    if not HAS_PIL:
+        return None, ""
+    if not date_label:
+        date_label = datetime.now(timezone.utc).strftime("%d %B")
+
+    deals = await fetch_top_deals("by")
+    if len(deals) < 10:
+        extra = await fetch_curated_deals("coop", "by")
+        seen = {d["app_id"] for d in deals}
+        for e in extra:
+            if e["app_id"] not in seen and e.get("discount", 0) >= 25:
+                deals.append(e)
+                seen.add(e["app_id"])
+    picked = deals[:10]
+    if not picked:
+        return None, ""
+
+    sem = asyncio.Semaphore(5)
+    enriched = []
+
+    async with new_session() as session:
+        async def fetch_one(d):
+            aid = d["app_id"]
+            async with sem:
+                hdr_bytes = b""
+                try:
+                    async with session.get(steam_header_url(aid), timeout=aiohttp.ClientTimeout(total=8)) as r:
+                        if r.status == 200:
+                            hdr_bytes = await r.read()
+                except Exception:
+                    pass
+
+                prices = []
+                for cc, label, sym, after in CAROUSEL_REGIONS:
+                    data = await get_json(session, STEAM_APPDETAILS, {
+                        "appids": str(aid), "cc": cc, "l": "english", "filters": "price_overview"
+                    }, timeout=7)
+                    po = (((data or {}).get(str(aid)) or {}).get("data") or {}).get("price_overview")
+                    val = round(po.get("final", 0) / 100.0, 2) if po else None
+                    prices.append((cc, label, _fmt_carousel_price(val, sym, after)))
+
+                return {
+                    "app_id": aid,
+                    "title": d["title"],
+                    "discount": d["discount"],
+                    "header": hdr_bytes,
+                    "prices": prices,
+                }
+
+        enriched = await asyncio.gather(*(fetch_one(d) for d in picked))
+
+    slides = await asyncio.to_thread(_draw_carousel_slides, date_label, enriched)
+    lines = [f"STEAM SALE TODAY ({date_label}) 🎮\n\n10 deals to add to your wishlist:\n"]
+    for it in enriched:
+        lines.append(f"• {it['title']} — {it['discount']}% OFF")
+    lines.append("\nCompare prices in 6 regions & track your wishlist: @LoviSkidkuNowBot 🤖\n#steam #steamsale #gaming #pcgaming #games #deals")
+    return slides, "\n".join(lines)
