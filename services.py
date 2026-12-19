@@ -1143,15 +1143,20 @@ async def build_tiktok_carousel(date_label: str = ""):
                     return None
 
                 prices = []
+                cis_ok = False
                 for cc, label, sym, after in CAROUSEL_REGIONS:
+                    api_cc = _region_cc(cc) if cc in REGIONS else cc
                     data = await get_json(session, STEAM_APPDETAILS, {
-                        "appids": str(aid), "cc": cc, "l": "english", "filters": "price_overview"
+                        "appids": str(aid), "cc": api_cc, "l": "english", "filters": "price_overview"
                     }, timeout=7)
                     po = (((data or {}).get(str(aid)) or {}).get("data") or {}).get("price_overview")
                     val = round(po.get("final", 0) / 100.0, 2) if po else None
-                    prices.append((cc, label, _fmt_carousel_price(val, sym, after)))
+                    if cc == "by" and val and val > 0:
+                        cis_ok = True
+                    prices.append((cc, label, _fmt_carousel_price(val, sym, after))
+                if not cis_ok:
+                    return None
 
-                return {
                     "app_id": aid,
                     "title": d["title"],
                     "discount": d["discount"],
