@@ -1013,13 +1013,13 @@ def _draw_carousel_slides(date_label: str, items: list) -> list:
     s1 = Image.alpha_composite(s1, ov1)
     d1 = ImageDraw.Draw(s1)
 
-    t1 = "STEAM SALE"
-    tw1 = d1.textlength(t1, font=_font(112))
-    d1.text(((W - tw1) / 2, 330), t1, font=_font(112), fill=(255, 255, 255, 255))
+    t1 = "СКИДКИ STEAM"
+    tw1 = d1.textlength(t1, font=_font(96))
+    d1.text(((W - tw1) / 2, 330), t1, font=_font(96), fill=(255, 255, 255, 255))
 
-    t2 = "BEST STEAM DEALS TODAY"
-    tw2 = d1.textlength(t2, font=_font(36))
-    d1.text(((W - tw2) / 2, 470), t2, font=_font(36), fill=(225, 235, 245, 255))
+    t2 = "ЛУЧШИЕ ПРЕДЛОЖЕНИЯ ДНЯ • 6 РЕГИОНОВ"
+    tw2 = d1.textlength(t2, font=_font(32))
+    d1.text(((W - tw2) / 2, 465), t2, font=_font(32), fill=(225, 235, 245, 255))
 
     cx, cy, rad = W // 2, 930, 235
     d1.ellipse([cx - rad, cy - rad, cx + rad, cy + rad], fill=(24, 58, 92, 245), outline=(110, 165, 215, 255), width=8)
@@ -1044,9 +1044,9 @@ def _draw_carousel_slides(date_label: str, items: list) -> list:
     dtw = d1.textlength(dt, font=_font(70))
     d1.text(((W - dtw) / 2, 1365), dt, font=_font(70), fill=(255, 255, 255, 255))
 
-    sub1 = "DAILY STEAM DISCOUNTS  •  @LoviSkidkuNowBot"
+    sub1 = "ЛИСТАЙ СКИДКИ  •  ТГ: @LoviSkidkuChannel"
     sw1 = d1.textlength(sub1, font=_font(30))
-    d1.text(((W - sw1) / 2, 1460), sub1, font=_font(30), fill=(210, 225, 240, 255))
+    d1.text(((W - sw1) / 2, 1460), sub1, font=_font(30), fill=(165, 230, 120, 255))
 
     out1 = io.BytesIO()
     s1.convert("RGB").save(out1, "JPEG", quality=92)
@@ -1060,7 +1060,7 @@ def _draw_carousel_slides(date_label: str, items: list) -> list:
         sl = Image.alpha_composite(sl, ov)
         dr = ImageDraw.Draw(sl)
 
-        dr.text((70, 95), "STEAM SALE", font=_font(28), fill=(225, 235, 245, 255))
+        dr.text((70, 95), "СКИДКИ STEAM", font=_font(28), fill=(225, 235, 245, 255))
         rt = dt[:14]
         dr.text((W - 70 - dr.textlength(rt, font=_font(28)), 95), rt, font=_font(28), fill=(225, 235, 245, 255))
 
@@ -1095,13 +1095,49 @@ def _draw_carousel_slides(date_label: str, items: list) -> list:
                 col = (145, 160, 175, 255) if p_str == "No data" else (255, 255, 255, 255)
                 dr.text((px0 + 92, ry + 2), p_str, font=_font(30), fill=col)
 
-        dr.text((W - 320, H - 115), "@LoviSkidkuNowBot", font=_font(24), fill=(210, 225, 240, 210))
+        foot = "Ещё больше скидок и раздач в ТГ: @LoviSkidkuChannel"
+        dr.text((W - 70 - dr.textlength(foot, font=_font(24)), H - 115), foot, font=_font(24), fill=(175, 225, 135, 235))
         out_s = io.BytesIO()
         sl.convert("RGB").save(out_s, "JPEG", quality=90)
         slides.append(out_s.getvalue())
 
-    return slides
+    # --- СЛАЙД 7: ПРИЗЫВ В КАНАЛ И БОТА ---
+    s7 = bg.copy().convert("RGBA")
+    ov7 = Image.new("RGBA", (W, H), (10, 16, 26, 85))
+    s7 = Image.alpha_composite(s7, ov7)
+    d7 = ImageDraw.Draw(s7)
 
+    h1 = "НЕ НАШЁЛ СВОЮ ИГРУ?"
+    d7.text(((W - d7.textlength(h1, font=_font(64))) / 2, 360), h1, font=_font(64), fill=(255, 255, 255, 255))
+
+    lines_cta = [
+        "В нашем ТГ-канале каждый день:",
+        "• Скрытые скидки до -95% и баги цен",
+        "• Бесплатные раздачи игр за $0 (Steam / EGS)",
+        "• Сравнение цен в СНГ, РФ и Казахстане",
+    ]
+    for i, ln in enumerate(lines_cta):
+        col = (175, 225, 135, 255) if i == 0 else (230, 238, 248, 255)
+        fnt = _font(38) if i == 0 else _font(34)
+        d7.text(((W - d7.textlength(ln, font=fnt)) / 2, 500 + i * 75), ln, font=fnt, fill=col)
+
+    d7.rounded_rectangle([110, 890, W - 110, 1080], radius=24, fill=(104, 159, 56, 255))
+    c1 = "КАНАЛ СО СКИДКАМИ В ТГ:"
+    c2 = "@LoviSkidkuChannel"
+    d7.text(((W - d7.textlength(c1, font=_font(30))) / 2, 920), c1, font=_font(30), fill=(235, 250, 225, 255))
+    d7.text(((W - d7.textlength(c2, font=_font(54))) / 2, 980), c2, font=_font(54), fill=(255, 255, 255, 255))
+
+    d7.rounded_rectangle([110, 1140, W - 110, 1330], radius=24, fill=(32, 54, 82, 245), outline=(110, 165, 215, 255), width=4)
+    b1 = "ПРОВЕРИТЬ ЦЕНУ СВОЕЙ ИГРЫ:"
+    b2 = "@LoviSkidkuNowBot"
+    d7.text(((W - d7.textlength(b1, font=_font(30))) / 2, 1170), b1, font=_font(30), fill=(185, 215, 245, 255))
+    d7.text(((W - d7.textlength(b2, font=_font(54))) / 2, 1230), b2, font=_font(54), fill=(255, 255, 255, 255))
+
+    out7 = io.BytesIO()
+    s7.convert("RGB").save(out7, "JPEG", quality=92)
+    slides.append(out7.getvalue())
+
+    return slides
 
 async def build_tiktok_carousel(date_label: str = ""):
     if not HAS_PIL:
@@ -1129,7 +1165,7 @@ async def build_tiktok_carousel(date_label: str = ""):
                 hdr_bytes = b""
                 for url_try in (
                     steam_header_url(aid),
-                    f"https://steamstatic.com{aid}/header.jpg",
+                    "https://steamstatic.com" + str(aid) + "/header.jpg",
                 ):
                     try:
                         async with session.get(url_try, timeout=aiohttp.ClientTimeout(total=8)) as r:
@@ -1173,8 +1209,8 @@ async def build_tiktok_carousel(date_label: str = ""):
         return None, ""
 
     slides = await asyncio.to_thread(_draw_carousel_slides, date_label, enriched)
-    lines = [f"STEAM SALE TODAY ({date_label}) 🎮\n\n10 deals to add to your wishlist:\n"]
+    lines = [f"Зимняя распродажа Steam ({date_label}) 🎮\n\n10 хитов со скидками из подборки:\n"]
     for it in enriched:
-        lines.append(f"• {it['title']} — {it['discount']}% OFF")
-    lines.append("\nCompare prices in 6 regions & track your wishlist: @LoviSkidkuNowBot 🤖\n#steam #steamsale #gaming #pcgaming #games #deals")
+        lines.append(f"• {it['title']} — -{it['discount']}%")
+    lines.append("\n🔥 Ещё больше скидок до -95%, баги цен и раздачи за $0 каждый день в нашем ТГ-канале: @LoviSkidkuChannel\n🤖 Проверить цену своей игры по регионам: @LoviSkidkuNowBot\n#steam #игры #скидки #распродажа #гейминг #steamsale")
     return slides, "\n".join(lines)
