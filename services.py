@@ -1044,7 +1044,7 @@ def _draw_carousel_slides(date_label: str, items: list) -> list:
     dtw = d1.textlength(dt, font=_font(70))
     d1.text(((W - dtw) / 2, 1365), dt, font=_font(70), fill=(255, 255, 255, 255))
 
-    sub1 = "ЛИСТАЙ ДО КОНЦА  •  СЮРПРИЗ НА 6 СЛАЙДЕ 🔥"
+    sub1 = "ЛИСТАЙ ДО КОНЦА  •  СЮРПРИЗ НА 6 СЛАЙДЕ ★"
     sw1 = d1.textlength(sub1, font=_font(28))
     d1.text(((W - sw1) / 2, 1460), sub1, font=_font(28), fill=(165, 230, 120, 255))
 
@@ -1073,18 +1073,21 @@ def _draw_carousel_slides(date_label: str, items: list) -> list:
 
             hdr = Image.open(io.BytesIO(it["header"])).convert("RGBA").resize((card_w, card_h))
             if is_secret:
-                hdr = hdr.filter(ImageFilter.GaussianBlur(radius=28))
-            sl.paste(hdr, (x0, y0))
+             box_w, box_h = 760, 155
+             bx0 = x0 + (card_w - box_w) // 2
+             by0 = y0 + (card_h - box_h) // 2 - 20
+             dr.rounded_rectangle([bx0, by0, bx0 + box_w, by0 + box_h], radius=18, fill=(16, 24, 38, 235), outline=(104, 159, 56, 255), width=4)
 
-            if is_secret:
-                box_w, box_h = 760, 155
-                bx0 = x0 + (card_w - box_w) // 2
-                by0 = y0 + (card_h - box_h) // 2 - 20
-                dr.rounded_rectangle([bx0, by0, bx0 + box_w, by0 + box_h], radius=18, fill=(16, 24, 38, 235), outline=(104, 159, 56, 255), width=4)
-                st1 = "🔒 НАЗВАНИЕ СКРЫТО (БАГ ЦЕНЫ)"
-                st2 = "УЖЕ ВЫЛОЖИЛИ В ТГ: @LoviSkidkuChannel"
-                dr.text((bx0 + (box_w - dr.textlength(st1, font=_font(30))) / 2, by0 + 28), st1, font=_font(30), fill=(255, 255, 255, 255))
-                dr.text((bx0 + (box_w - dr.textlength(st2, font=_font(28))) / 2, by0 + 86), st2, font=_font(28), fill=(165, 230, 120, 255))
+             # Векторная иконка замка слева от заголовка
+             lx, ly = bx0 + 82, by0 + 26
+             dr.arc([lx + 4, ly, lx + 26, ly + 22], start=180, end=360, fill=(255, 215, 64, 255), width=4)
+             dr.rounded_rectangle([lx, ly + 11, lx + 30, ly + 33], radius=4, fill=(255, 215, 64, 255))
+             dr.ellipse([lx + 12, ly + 18, lx + 18, ly + 24], fill=(16, 24, 38, 255))
+
+             st1 = "НАЗВАНИЕ СКРЫТО (БАГ ЦЕНЫ)"
+             st2 = "УЖЕ ВЫЛОЖИЛИ В ТГ: @LoviSkidkuChannel"
+             dr.text((lx + 46, by0 + 28), st1, font=_font(30), fill=(255, 255, 255, 255))
+             dr.text((bx0 + (box_w - dr.textlength(st2, font=_font(28))) / 2, by0 + 86), st2, font=_font(28), fill=(165, 230, 120, 255))
 
             disc_txt = f"-{it['discount']}%"
             bx, by = x0 + 230, y0 + card_h - 32
@@ -1093,8 +1096,8 @@ def _draw_carousel_slides(date_label: str, items: list) -> list:
             dr.text((bx + (175 - bw) / 2, by + 11), disc_txt, font=_font(40), fill=(255, 255, 255, 255))
 
             if is_secret:
-                dr.rounded_rectangle([x0, y0 + card_h + 68, x0 + 395, y0 + card_h + 126], radius=10, fill=(104, 159, 56, 255))
-                dr.text((x0 + 22, y0 + card_h + 78), "❓ ИГРА В ТГ-КАНАЛЕ", font=_font(28), fill=(255, 255, 255, 255))
+             dr.rounded_rectangle([x0, y0 + card_h + 68, x0 + 395, y0 + card_h + 126], radius=10, fill=(104, 159, 56, 255))
+             dr.text((x0 + 28, y0 + card_h + 78), "?  ИГРА В ТГ-КАНАЛЕ", font=_font(28), fill=(255, 255, 255, 255))
             else:
                 gtitle = it["title"][:18] + ("..." if len(it["title"]) > 18 else "")
                 dr.text((x0, y0 + card_h + 75), gtitle, font=_font(36), fill=(255, 255, 255, 255))
