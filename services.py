@@ -747,7 +747,7 @@ async def parse_steam_wishlist(profile_url: str, region: str, skip_ids: set, lim
 
 # ----------------------------- карточки-картинки (Pillow) -----------------------------
 try:
-    from PIL import Image, ImageDraw, ImageFont
+    from PIL import Image, ImageDraw, ImageFilter, ImageFont
     HAS_PIL = True
 except ImportError:
     HAS_PIL = False
