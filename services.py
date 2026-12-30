@@ -1183,8 +1183,9 @@ async def build_tiktok_carousel(date_label: str = ""):
             async with sem:
                 hdr_bytes = b""
                 for url_try in (
-                    steam_header_url(aid),
                     f"https://steamstatic.com{aid}/header.jpg",
+                    f"https://steamstatic.com{aid}/header.jpg",
+                    steam_header_url(aid),
                 ):
                     try:
                         async with session.get(url_try, timeout=aiohttp.ClientTimeout(total=8)) as r:
