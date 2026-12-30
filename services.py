@@ -1004,8 +1004,8 @@ def _make_winter_bg(W: int = 1080, H: int = 1920):
 
 def _draw_carousel_slides(date_label: str, items: list) -> list:
     """Рисует 7 слайдов карусели: обложка + 3×(2 игры) + CTA.
-    ВАЖНО: обложка каждой игры пастится на холст слайда (sl.paste(hdr, ...)),
-    иначе фото не появляется."""
+    Секретная игра (is_secret=True) сильно размывается и затемняется,
+    чтобы название нельзя было прочитать."""
     W, H = 1080, 1920
     bg = _make_winter_bg(W, H)
     slides = []
@@ -1084,11 +1084,24 @@ def _draw_carousel_slides(date_label: str, items: list) -> list:
             x0 = (W - card_w) // 2
             is_secret = it.get("secret", False)
 
-            # --- 1. Обложка игры: загружаем и СРАЗУ ПАСТИМ на слайд ---
+            # --- 1. Обложка игры ---
             hdr = Image.open(io.BytesIO(it["header"])).convert("RGBA").resize((card_w, card_h))
-            sl.paste(hdr, (x0, y0), hdr)   # <--- ФИКС: без этой строки фото не появлялось
 
-            # --- 2. Секретная игра: тёмная плашка с замком поверх обложки ---
+            if is_secret:
+                # РАЗМЫВАЕМ и ЗАТЕМНЯЕМ обложку, чтобы название не читалось
+                hdr = hdr.filter(ImageFilter.GaussianBlur(radius=45))
+                dark = Image.new("RGBA", hdr.size, (8, 12, 20, 225))
+                hdr = Image.alpha_composite(hdr, dark)
+
+                # Дополнительно скрываем центр широкой тёмной полосой
+                band_h = int(card_h * 0.60)
+                band_y = (card_h - band_h) // 2
+                band = Image.new("RGBA", (card_w, band_h), (8, 12, 20, 190))
+                hdr.paste(band, (0, band_y), band)
+
+            sl.paste(hdr, (x0, y0), hdr)   # <--- пастим УЖЕ размытую/затемнённую
+
+            # --- 2. Секретная игра: плашка с замком ---
             if is_secret:
                 box_w, box_h = 760, 155
                 bx0 = x0 + (card_w - box_w) // 2
@@ -1225,7 +1238,7 @@ async def build_tiktok_carousel(date_label: str = ""):
         async def fetch_one(d):
             aid = d["app_id"]
             async with sem:
-                # --- Обложка: пробуем несколько CDN (раньше тут был двойной "https://") ---
+                # --- Обложка: пробуем несколько CDN ---
                 hdr_bytes = b""
                 cdn1 = f"https://cdn.akamai.steamstatic.com/steam/apps/{aid}/header.jpg"
                 cdn2 = f"https://cdn.cloudflare.steamstatic.com/steam/apps/{aid}/header.jpg"
@@ -1249,7 +1262,7 @@ async def build_tiktok_carousel(date_label: str = ""):
                     data = await get_json(session, STEAM_APPDETAILS, {
                         "appids": str(aid),
                         "cc": api_cc,
-                        "l": "english",
+                        "l": "russian" if cc in ("ru", "by", "ua", "kz") else "english",
                         "filters": "price_overview",
                     }, timeout=7)
                     po = (((data or {}).get(str(aid)) or {}).get("data") or {}).get("price_overview")
