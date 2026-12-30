@@ -1072,8 +1072,10 @@ def _draw_carousel_slides(date_label: str, items: list) -> list:
             is_secret = it.get("secret", False)
 
             hdr = Image.open(io.BytesIO(it["header"])).convert("RGBA").resize((card_w, card_h))
+            # ВСТАВЛЯЕМ ОБЛОЖКУ НА СЛАЙД (раньше она просто терялась)
+            sl.paste(hdr, (x0, y0), hdr)
             if is_secret:
-             box_w, box_h = 760, 155
+                box_w, box_h = 760, 155
              bx0 = x0 + (card_w - box_w) // 2
              by0 = y0 + (card_h - box_h) // 2 - 20
              dr.rounded_rectangle([bx0, by0, bx0 + box_w, by0 + box_h], radius=18, fill=(16, 24, 38, 235), outline=(104, 159, 56, 255), width=4)
@@ -1181,10 +1183,10 @@ async def build_tiktok_carousel(date_label: str = ""):
         async def fetch_one(d):
             aid = d["app_id"]
             async with sem:
-                hdr_bytes = b""
-                cdn1 = "https://" + "https://steamstatic.com" + str(aid) + "/header.jpg"
-                cdn2 = "https://" + "https://steamstatic.com" + str(aid) + "/header.jpg"
-                for url_try in (cdn1, cdn2, steam_header_url(aid)):
+            hdr_bytes = b""
+            cdn1 = f"https://cdn.akamai.steamstatic.com/steam/apps/{aid}/header.jpg"
+            cdn2 = f"https://cdn.cloudflare.steamstatic.com/steam/apps/{aid}/header.jpg"
+            for url_try in (steam_header_url(aid), cdn1, cdn2):
                     try:
                         async with session.get(url_try, timeout=aiohttp.ClientTimeout(total=8)) as r:
                             if r.status == 200:
