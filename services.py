@@ -1111,7 +1111,7 @@ def _draw_carousel_slides(date_label: str, items: list) -> list:
                 dr.text((bx0 + (box_w - dr.textlength(st2, font=_font(28))) / 2, by0 + 86),
                         st2, font=_font(28), fill=(165, 230, 120, 255))
 
-            # --- 3. Бейдж скидки (левый нижний угол карточки) ---
+            # --- 3. Бейдж скидки ---
             disc_txt = f"-{it['discount']}%"
             bx, by = x0 + 230, y0 + card_h - 32
             dr.rounded_rectangle([bx, by, bx + 175, by + 68], radius=10,
@@ -1131,7 +1131,7 @@ def _draw_carousel_slides(date_label: str, items: list) -> list:
                 dr.text((x0, y0 + card_h + 75), gtitle, font=_font(36),
                         fill=(255, 255, 255, 255))
 
-            # --- 5. Панель цен по регионам (справа, поверх/под обложкой) ---
+            # --- 5. Панель цен по регионам ---
             px0, py0 = x0 + 425, y0 + card_h - 75
             px1, py1 = x0 + card_w - 18, py0 + 286
             panel = Image.new("RGBA", (px1 - px0, py1 - py0), (14, 22, 34, 215))
@@ -1198,3 +1198,106 @@ def _draw_carousel_slides(date_label: str, items: list) -> list:
     slides.append(out7.getvalue())
 
     return slides
+
+
+async def build_tiktok_carousel(date_label: str = ""):
+    """Собирает 7-слайдовую карусель для TikTok: обложка + 3×(2 игры) + CTA.
+    Возвращает (list[bytes] | None, caption: str)."""
+    if not HAS_PIL:
+        return None, ""
+    if not date_label:
+        date_label = datetime.now(timezone.utc).strftime("%d %B")
+
+    deals = await fetch_top_deals("by")
+    extra = await fetch_curated_deals("coop", "by")
+    seen = {d["app_id"] for d in deals}
+    for e in extra:
+        if e["app_id"] not in seen and e.get("discount", 0) >= 25:
+            deals.append(e)
+            seen.add(e["app_id"])
+    picked = deals[:14]
+    if not picked:
+        return None, ""
+
+    sem = asyncio.Semaphore(5)
+
+    async with new_session() as session:
+        async def fetch_one(d):
+            aid = d["app_id"]
+            async with sem:
+                # --- Обложка: пробуем несколько CDN (раньше тут был двойной "https://") ---
+                hdr_bytes = b""
+                cdn1 = f"https://cdn.akamai.steamstatic.com/steam/apps/{aid}/header.jpg"
+                cdn2 = f"https://cdn.cloudflare.steamstatic.com/steam/apps/{aid}/header.jpg"
+                for url_try in (steam_header_url(aid), cdn1, cdn2):
+                    try:
+                        async with session.get(url_try, timeout=aiohttp.ClientTimeout(total=8)) as r:
+                            if r.status == 200:
+                                hdr_bytes = await r.read()
+                                if hdr_bytes:
+                                    break
+                    except Exception:
+                        pass
+                if not hdr_bytes:
+                    return None
+
+                # --- Цены по 6 регионам ---
+                prices = []
+                cis_ok = False
+                for cc, label, sym, after in CAROUSEL_REGIONS:
+                    api_cc = _region_cc(cc) if cc in REGIONS else cc
+                    data = await get_json(session, STEAM_APPDETAILS, {
+                        "appids": str(aid),
+                        "cc": api_cc,
+                        "l": "english",
+                        "filters": "price_overview",
+                    }, timeout=7)
+                    po = (((data or {}).get(str(aid)) or {}).get("data") or {}).get("price_overview")
+                    val = round(po.get("final", 0) / 100.0, 2) if po else None
+                    if cc == "by" and val and val > 0:
+                        cis_ok = True
+                    prices.append((cc, label, _fmt_carousel_price(val, sym, after)))
+
+                if not cis_ok:
+                    return None
+
+                return {
+                    "app_id": aid,
+                    "title": d["title"],
+                    "discount": d["discount"],
+                    "header": hdr_bytes,
+                    "prices": prices,
+                    "secret": False,
+                }
+
+        raw_res = await asyncio.gather(*(fetch_one(d) for d in picked))
+
+    enriched = [x for x in raw_res if x][:10]
+    if not enriched:
+        return None, ""
+
+    # Секретной делаем игру с максимальной скидкой — её выносим в конец
+    best_idx = max(range(len(enriched)), key=lambda idx: enriched[idx]["discount"])
+    secret_item = enriched.pop(best_idx)
+    secret_item["secret"] = True
+    enriched.append(secret_item)
+
+    slides = await asyncio.to_thread(_draw_carousel_slides, date_label, enriched)
+
+    lines = [f"Зимняя распродажа Steam ({date_label}) 🎮\n\n9 хитов со скидками из подборки:\n"]
+    for it in enriched[:-1]:
+        lines.append(f"• {it['title']} — -{it['discount']}%")
+    lines.append(
+        f"• ❓ СЕКРЕТНАЯ ИГРА (-{secret_item['discount']}%) — "
+        f"название и прямая ссылка уже в нашем ТГ: @LoviSkidkuChannel"
+    )
+    lines.append(
+        "\n🤖 Проверить цену своей игры по регионам: @LoviSkidkuNowBot\n"
+        "#steam #игры #скидки #распродажа #гейминг #steamsale"
+    )
+    lines.append(
+        f"\n---\n💡 Подсказка для тебя (не копируй в TikTok): "
+        f"скрытая 10-я игра — {secret_item['title']} (-{secret_item['discount']}%): "
+        f"steampowered.com/app/{secret_item['app_id']}/"
+    )
+    return slides, "\n".join(lines)
