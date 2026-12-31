@@ -1290,7 +1290,8 @@ async def build_tiktok_carousel(date_label: str = ""):
         return None, ""
 
     # Секретной делаем игру с максимальной скидкой — её выносим в конец
-    best_idx = max(range(len(enriched)), key=lambda idx: enriched[idx]["discount"])
+    top_candidates = [i for i, x in enumerate(enriched) if x["discount"] >= 70] or list(range(len(enriched)))
+    best_idx = random.choice(top_candidates)
     secret_item = enriched.pop(best_idx)
     secret_item["secret"] = True
     enriched.append(secret_item)
